@@ -13,9 +13,6 @@ DEFENSE.md
 PRODUCT.md
 .impeccable/
 report/fonts/fonts.css
-# challenger models (rebuilt by python -m src.train)
-models/xgb.json
-models/cat.cbm
 outputs/pytest.xml
 archive/
 outputs/report-screens/
