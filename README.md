@@ -20,7 +20,7 @@ You can read every result without running anything.
 | If you want to… | Open |
 |---|---|
 | Read the report (method, validation, results, December chart) | [`outputs/report.pdf`](outputs/report.pdf) |
-| See the same report, interactive | [`report/index.html`](report/index.html): download it and open it in a browser. It is one self-contained file and works offline. |
+| See the same report, interactive | [`report/report.html`](report/report.html): download it and open it in a browser. It is one self-contained file and works offline. |
 | See the submitted predictions | [`validation_predictions.csv`](validation_predictions.csv) (12,000 rows, `load_id,predicted_rate`) |
 | See the December chart made by the provided `score.py` | [`scorer_results/candidate_december.png`](scorer_results/candidate_december.png) |
 | Follow every experiment and decision | [`experiments/LOG.md`](experiments/LOG.md) |
@@ -171,13 +171,13 @@ src/
   ablations.py        one-feature-group-at-a-time experiments
   diagnose_market.py  the market_index finding
   diagnose_quote.py   the quote_signal finding
-  report.py           builds report/index.html
+  report.py           builds report/report.html
 
 tests/          pytest suite
 experiments/    LOG.md, results.jsonl, best_params_*.json, Optuna studies, finding files
 models/         the trained LightGBM, XGBoost and CatBoost models
 outputs/        report.pdf, metrics.json, October predictions, error by segment, December detail, run logs
-report/         interactive report (index.html) and its template
+report/         interactive report (report.html) and its template
 data/           empty: put the assessment files here
 ```
 

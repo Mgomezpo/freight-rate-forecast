@@ -1,4 +1,4 @@
-"""Builds report/index.html (self-contained, interactive) from the experiment outputs.
+"""Builds report/report.html (self-contained, interactive) from the experiment outputs.
 Run after src.train and score.py: python -m src.report   (then export to PDF, see README)."""
 from __future__ import annotations
 
@@ -264,8 +264,8 @@ def main():
     fonts = re.sub(r"url\(fonts/([^)]+)\)", lambda m: "url(data:font/woff2;base64," +
                    base64.b64encode((ROOT / "report" / "fonts" / m.group(1)).read_bytes()).decode() + ")", fonts)
     html = html.replace("/*__FONTS__*/", fonts)
-    (ROOT / "report" / "index.html").write_text(html, encoding="utf-8")
-    print("wrote report/index.html")
+    (ROOT / "report" / "report.html").write_text(html, encoding="utf-8")
+    print("wrote report/report.html")
 
 
 if __name__ == "__main__":
