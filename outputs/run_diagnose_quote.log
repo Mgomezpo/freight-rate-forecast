@@ -1,0 +1,84 @@
+{'month': 4, 'with_quote_MAE': 309.85, 'with_quote_bias_pct': -8.06, 'without_quote_MAE': 49.85, 'without_quote_bias_pct': -0.39}
+{'month': 5, 'with_quote_MAE': 85.48, 'with_quote_bias_pct': -3.41, 'without_quote_MAE': 124.84, 'without_quote_bias_pct': -5.15}
+{'month': 6, 'with_quote_MAE': 81.41, 'with_quote_bias_pct': -3.1, 'without_quote_MAE': 201.21, 'without_quote_bias_pct': -8.36}
+{'month': 7, 'with_quote_MAE': 46.56, 'with_quote_bias_pct': -0.63, 'without_quote_MAE': 65.11, 'without_quote_bias_pct': -1.08}
+{'month': 8, 'with_quote_MAE': 107.15, 'with_quote_bias_pct': -0.69, 'without_quote_MAE': 40.15, 'without_quote_bias_pct': 0.63}
+{'month': 9, 'with_quote_MAE': 30.95, 'with_quote_bias_pct': -0.66, 'without_quote_MAE': 45.22, 'without_quote_bias_pct': -1.16}
+{'month': 10, 'with_quote_MAE': 39.66, 'with_quote_bias_pct': -0.25, 'without_quote_MAE': 53.06, 'without_quote_bias_pct': -1.79}
+{
+ "monthly": {
+  "1": {
+   "slope": -0.282,
+   "resid_sd": 0.09,
+   "regime": "falling"
+  },
+  "2": {
+   "slope": -0.28,
+   "resid_sd": 0.093,
+   "regime": "falling"
+  },
+  "3": {
+   "slope": -0.287,
+   "resid_sd": 0.094,
+   "regime": "falling"
+  },
+  "4": {
+   "slope": 0.286,
+   "resid_sd": 0.095,
+   "regime": "rising"
+  },
+  "5": {
+   "slope": 0.293,
+   "resid_sd": 0.099,
+   "regime": "rising"
+  },
+  "6": {
+   "slope": -0.298,
+   "resid_sd": 0.098,
+   "regime": "falling"
+  },
+  "7": {
+   "slope": 0.291,
+   "resid_sd": 0.096,
+   "regime": "rising"
+  },
+  "8": {
+   "slope": 0.006,
+   "resid_sd": 0.22,
+   "regime": "dead"
+  },
+  "9": {
+   "slope": -0.298,
+   "resid_sd": 0.096,
+   "regime": "falling"
+  },
+  "10": {
+   "slope": 0.298,
+   "resid_sd": 0.099,
+   "regime": "rising"
+  },
+  "11": {
+   "slope": 0.0,
+   "resid_sd": 0.218,
+   "regime": "dead"
+  },
+  "12": {
+   "slope": 0.003,
+   "resid_sd": 0.218,
+   "regime": "dead"
+  }
+ },
+ "partial_corr": {
+  "1": 0.95,
+  "2": 0.949,
+  "3": 0.954,
+  "4": -0.937,
+  "5": -0.936,
+  "6": 0.954,
+  "7": -0.94,
+  "8": -0.003,
+  "9": 0.952,
+  "10": -0.934
+ },
+ "validation_dead_share": 1.0
+}

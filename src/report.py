@@ -35,6 +35,8 @@ def collect():
          "fix": "Kept; straight-line miles and circuity added as features"},
         {"issue": "Validation loads touching a city never seen in training", "rows": int(new_city.sum()),
          "fix": "No city-name features; the model uses coordinates and distance"},
+        {"issue": "quote_signal silent on every Nov-Dec day (and in August)", "rows": int(len(raw_va)),
+         "fix": "Kept out of the model; its daily state is monitored (src.diagnose_quote)"},
     ]
 
     bands = [0, 250, 500, 750, 1000, 1500, 2000, 2500, 3500]
@@ -54,6 +56,7 @@ def collect():
     metrics = json.loads((OUT / "metrics.json").read_text())
     best = {n: json.loads((EXP / f"best_params_{n}.json").read_text()) for n in ["lgb", "xgb", "cat"]}
     trap = json.loads((EXP / "market_trap.json").read_text())
+    quote = json.loads((EXP / "quote_regime.json").read_text())
     imp = pd.read_csv(OUT / "feature_importance_gain.csv", index_col=0)["gain"]
     imp = (imp / imp.sum() * 100).round(2)
     seg = pd.read_csv(OUT / "holdout_segment_errors.csv")
@@ -105,7 +108,8 @@ def collect():
     return {
         "profile": profile(raw_tr, raw_va, tr), "folds": fold_scores(metrics, studies), "tests": tests_summary(),
         "experiments": [{"tag": x["tag"], "note": x.get("note", ""), "clean": x.get("clean_MAE"), "all": x.get("all_MAE"),
-                         "broken": bool(x.get("clean_MAE") and x["clean_MAE"] > 500)} for x in results],
+                         "broken": bool(x.get("clean_MAE") and x["clean_MAE"] > 500)} for x in results
+                        if not x["tag"].startswith("lgb_monthly_forward")],  # different protocol: shown in "The quote trap"
         "features": [{"name": f, "in_model": f not in features.MARKET} for f in features.FEATURES],
         "trials": trials, "scatter": scatter, "ape_hist": ape_hist.tolist(), "ape_edges": ape_edges.round(2).tolist(),
         "ape_median": round(float(hp_c.ape.median()), 2), "ape_p90": round(float(hp_c.ape.quantile(.9)), 2),
@@ -116,7 +120,7 @@ def collect():
         "unseen_lane_pct": round(float((~(raw_va.pickup + ">" + raw_va.delivery).isin(lanes_tr)).mean() * 100), 1),
         "issues": issues, "rpm_labels": labels, "rpm_series": rpm_series,
         "hist_edges": edges.round(2).tolist(), "hist_counts": counts.tolist(),
-        "trap": trap, "ladder": ladder, "cv_ladder": cv_ladder, "metrics": metrics, "best": best,
+        "trap": trap, "quote": quote, "ladder": ladder, "cv_ladder": cv_ladder, "metrics": metrics, "best": best,
         "importance": [{"name": k, "pct": float(v)} for k, v in imp.head(12).items()],
         "segments": seg[seg.by == "distance_band"].to_dict("records"),
         "seg_dow": seg[seg.by == "dow"].to_dict("records"), "label_band": list(data.LABEL_RATIO_BAND),
@@ -124,6 +128,34 @@ def collect():
         "december": decd[["date", "predicted_rate", "p10", "p90", "mi_day"]].to_dict("records"),
         "lane": decd.iloc[0][["pickup", "delivery", "distance", "equipment", "weight"]].to_dict(),
         "png": base64.b64encode(png.read_bytes()).decode() if png.exists() else "",
+        "trend": trend(clean, hp, decd),
+    }
+
+
+def trend(clean, hp, decd):
+    """Real price trend for loads like the December lane: same trailer, distance within +-30%,
+    weekly median $/mile scaled to the lane's miles. Plus the shipped model's October predictions
+    on the same slice and every real load on the lane itself."""
+    lane = decd.iloc[0]
+    D, eq = float(lane.distance), lane.equipment
+    lo, hi = round(D * .7), round(D * 1.3)
+
+    def weekly(df, col):
+        d = pd.to_datetime(df.date)
+        g = (df[col] / df.distance * D).groupby(d.dt.to_period("W-SUN").dt.start_time)
+        return [{"d": k.strftime("%Y-%m-%d"), "v": round(float(v), 2), "n": int(n)}
+                for (k, v), n in zip(g.median().items(), g.size())]
+
+    seg = clean[(clean.equipment == eq) & clean.distance.between(lo, hi)]
+    hseg = hp[(~hp.bad_label) & (hp.equipment == eq) & hp.distance.between(lo, hi)]
+    ln = clean[(clean.pickup == lane.pickup) & (clean.delivery == lane.delivery)]
+    mon = (seg.posted_rate / seg.distance * D).groupby(pd.to_datetime(seg.date).dt.month).median()
+    return {
+        "equipment": eq, "dmin": lo, "dmax": hi, "miles": D, "n_seg": len(seg), "n_oct": len(hseg),
+        "weekly": weekly(seg, "posted_rate"), "oct_model": weekly(hseg, "pred_ship"),
+        "lane_loads": [{"d": str(r.date)[:10], "v": round(float(r.posted_rate), 2), "eq": r.equipment}
+                       for r in ln.itertuples()],
+        "monthly": {int(k): round(float(v), 2) for k, v in mon.items()},
     }
 
 
@@ -144,7 +176,7 @@ def profile(raw_tr, raw_va, tr):
         "distance": "Road miles. Floored at 70 on very short lanes.",
         "weight": "Pounds. Has sign-flipped and missing values.",
         "market_index": "Daily market level. Built but kept out of the model.",
-        "quote_signal": "Weak alone, useful in combination.",
+        "quote_signal": "Switches meaning by month; silent in Aug, Nov, Dec. Kept out of the model.",
         "posted_rate": "The target, in dollars per load.",
         "rate_per_mile": "Derived: posted_rate / distance. The model learns its log.",
     }

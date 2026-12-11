@@ -45,9 +45,26 @@ def metrics(y_rate, p_rate) -> dict:
     }
 
 
+def recency_weights(dates: pd.Series, end, half_life_days: float | None) -> np.ndarray | None:
+    """Sample weights that halve every `half_life_days` before `end`. None or 0 means equal weights.
+
+    Without a live price-level signal the model can only learn the level from the past; weighting recent
+    months more lets it follow the latest level instead of the ten-month average."""
+    if not half_life_days:
+        return None
+    age = (pd.Timestamp(end) - pd.to_datetime(dates)).dt.days.clip(lower=0).values
+    return 0.5 ** (age / float(half_life_days))
+
+
+def split_params(params: dict | None) -> tuple[dict, float | None]:
+    """Separates the training-data setting half_life (days) from the booster's own parameters."""
+    p = dict(params or {})
+    return p, p.pop("half_life", None)
+
+
 # ---------- model factories ----------
 
-def fit_lgb(Xtr, ytr, Xva=None, yva=None, params=None):
+def fit_lgb(Xtr, ytr, Xva=None, yva=None, params=None, weight=None):
     import lightgbm as lgb
     p = dict(objective="huber", alpha=0.15, learning_rate=0.03, num_leaves=63, min_child_samples=40,
              subsample=0.8, subsample_freq=1, colsample_bytree=0.8, reg_lambda=1.0, n_estimators=3000,
@@ -55,13 +72,13 @@ def fit_lgb(Xtr, ytr, Xva=None, yva=None, params=None):
     p.update(params or {})
     m = lgb.LGBMRegressor(**p)
     if Xva is not None:
-        m.fit(Xtr, ytr, eval_set=[(Xva, yva)], callbacks=[lgb.early_stopping(150, verbose=False)])
+        m.fit(Xtr, ytr, sample_weight=weight, eval_set=[(Xva, yva)], callbacks=[lgb.early_stopping(150, verbose=False)])
     else:
-        m.fit(Xtr, ytr)
+        m.fit(Xtr, ytr, sample_weight=weight)
     return m
 
 
-def fit_xgb(Xtr, ytr, Xva=None, yva=None, params=None):
+def fit_xgb(Xtr, ytr, Xva=None, yva=None, params=None, weight=None):
     import xgboost as xgb
     p = dict(objective="reg:squarederror", learning_rate=0.03, max_depth=7,
              min_child_weight=5, subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0, n_estimators=3000,
@@ -70,20 +87,20 @@ def fit_xgb(Xtr, ytr, Xva=None, yva=None, params=None):
     if Xva is not None:
         p["early_stopping_rounds"] = 150
     m = xgb.XGBRegressor(**p)
-    m.fit(Xtr, ytr, eval_set=[(Xva, yva)] if Xva is not None else None, verbose=False)
+    m.fit(Xtr, ytr, sample_weight=weight, eval_set=[(Xva, yva)] if Xva is not None else None, verbose=False)
     return m
 
 
-def fit_cat(Xtr, ytr, Xva=None, yva=None, params=None):
+def fit_cat(Xtr, ytr, Xva=None, yva=None, params=None, weight=None):
     from catboost import CatBoostRegressor
     p = dict(loss_function="RMSE", learning_rate=0.05, depth=8, l2_leaf_reg=3.0, iterations=3000,
              random_seed=SEED, verbose=False, thread_count=8)
     p.update(params or {})
     m = CatBoostRegressor(**p)
     if Xva is not None:
-        m.fit(Xtr, ytr, eval_set=(Xva, yva), early_stopping_rounds=150)
+        m.fit(Xtr, ytr, sample_weight=weight, eval_set=(Xva, yva), early_stopping_rounds=150)
     else:
-        m.fit(Xtr, ytr)
+        m.fit(Xtr, ytr, sample_weight=weight)
     return m
 
 

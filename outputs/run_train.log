@@ -1,0 +1,18 @@
+blend weights {'lgb': np.float64(0.0), 'xgb': np.float64(0.85), 'cat': np.float64(0.15)} oof MAE {'lgb': 80.04, 'xgb': 76.71, 'cat': 78.53, 'blend': np.float64(76.66)}
+chosen model: blend
+october extra {'R2_log_rpm': {'lgb': 0.966, 'xgb': 0.967, 'cat': 0.967, 'blend': 0.968, 'baseline': 0.827}, 'bootstrap': {'MAE_ci95': [36.929, 41.021], 'gain_vs_baseline_ci95': [49.548, 55.167], 'days': 31, 'reps': 2000}, 'bias_pct': -0.15, 'two_months_ahead': {'train': '2025-01-01 to 2025-08-31', 'test': '2025-10-01 to 2025-10-31', 'MAE': 42.089, 'RMSE': 61.12, 'MAPE': 1.808, 'R2': 0.998, 'bias_pct': 0.4}}
+{
+ "clean": {
+  "MAE": 38.634,
+  "RMSE": 56.137,
+  "MAPE": 1.66,
+  "R2": 0.998
+ },
+ "all_rows": {
+  "MAE": 99.285,
+  "RMSE": 646.276,
+  "MAPE": 4.657,
+  "R2": 0.821
+ }
+} coverage 0.815
+wrote validation_predictions.csv, december_chart_predictions.csv, outputs/metrics.json

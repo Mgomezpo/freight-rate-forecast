@@ -331,8 +331,12 @@ html.static .camera{transform:none}
       <div class="fact beat" data-at=".5"><span class="counter" data-count="lanes_tr" data-fmt="int"></span><span class="meta">lanes</span></div>
       <div class="fact beat" data-at=".6"><span class="counter" data-count="n_cols" data-fmt="int"></span><span class="meta">columns</span></div>
      </div>
+     <p class="one beat" data-at=".72">Over the year, a <span data-k="tr_miles"></span>-mile <span data-k="tr_eq"></span> load went from <b>$<span data-k="tr_jan"></span></b> in January to <b>$<span data-k="tr_oct"></span></b> in October.</p>
     </div>
-    <div class="viz"><div class="layer camera" id="v-data"></div></div>
+    <div class="viz">
+     <div class="layer camera" id="v-data"></div>
+     <div class="layer camera off" id="v-data-b"></div>
+    </div>
    </article>
 
    <!-- 4 pre-processing -->
@@ -351,10 +355,10 @@ html.static .camera{transform:none}
    <!-- 5 the model -->
    <article class="ch" data-i="5" data-name="The model">
     <div class="say">
-     <h2>The obvious clue is a <mark>trap.</mark></h2>
-     <p class="one beat" data-at=".05">The market index swings far more than prices do.</p>
-     <p class="one beat" data-at=".35">Forward in time it costs <b>$<span data-k="trap_cost"></span> a load</b> and under-prices by <b><span data-k="trap_bias"></span>%</b>. Out it goes.</p>
-     <p class="one beat" data-at=".68" id="ship-line"></p>
+     <h2>Two obvious clues are <mark>traps.</mark></h2>
+     <p class="one beat" data-at=".05">The market index swings far more than prices do. Forward in time it under-prices by <b><span data-k="trap_bias"></span>%</b>. Out.</p>
+     <p class="one beat" data-at=".42">The quote signal flips meaning month to month, and in <b>Nov–Dec it says nothing</b>. The first time that happened, in August, it cost <b>$<span data-k="q_cost"></span> a load</b>. Out.</p>
+     <p class="one beat" data-at=".78" id="ship-line"></p>
     </div>
     <div class="viz">
      <div class="layer camera" id="v-model-a"></div>
@@ -366,13 +370,14 @@ html.static .camera{transform:none}
    <article class="ch" data-i="6" data-name="Results">
     <div class="say">
      <h2>Off by <mark>$<span data-k="mae"></span></mark> a load.</h2>
-     <p class="one beat" data-at=".05"><b><span data-k="vs_base"></span>% below</b> the pricing-desk baseline, on an October the model never saw.</p>
+     <p class="one beat" data-at=".05"><b><span data-k="vs_base"></span>% smaller miss</b> than a simple rule (the usual price per mile for that trailer and distance), on an October the model never saw. Two months out, the gap December has: <b>$<span data-k="mae2"></span></b>.</p>
      <div class="facts">
-      <div class="fact beat" data-at=".3"><span class="counter" data-count="mape" data-fmt="pct1"></span><span class="meta">typical miss (MAPE)</span></div>
-      <div class="fact beat" data-at=".38"><span class="counter" data-count="r2" data-fmt="r2"></span><span class="meta">R²</span></div>
+      <div class="fact beat" data-at=".3"><span class="counter" data-count="mape" data-fmt="pct1"></span><span class="meta">typical miss, in %</span></div>
+      <div class="fact beat" data-at=".38"><span class="counter" data-count="r2" data-fmt="r2"></span><span class="meta">R² of price per mile</span></div>
       <div class="fact beat" data-at=".46"><span class="counter" data-count="cov" data-fmt="pct1"></span><span class="meta">inside P10–P90</span></div>
      </div>
-     <p class="one beat" data-at=".66">December, <span data-k="pickup"></span> → <span data-k="delivery"></span>: <b>$<span data-k="dec_lo"></span>–$<span data-k="dec_hi"></span></b> a load.</p>
+     <p class="one beat" data-at=".55">December, <span data-k="pickup"></span> → <span data-k="delivery"></span>: <b>$<span data-k="dec_lo"></span>–$<span data-k="dec_hi"></span></b> a load.</p>
+     <p class="one beat" data-at=".8">Zoom out: <b>real prices</b> all year in black, the model in blue.</p>
     </div>
     <div class="viz">
      <div class="layer camera" id="v-res-a"></div>
@@ -439,10 +444,13 @@ const FMT = { int: fInt, pct1: v => f1(v) + "%", r2: v => Number(v).toFixed(3) }
 const M = D.metrics, HO = M.holdout_october, P = D.profile;
 const CH = M.chosen_model || "blend";
 const blend = HO[CH].clean, base = HO.baseline.clean;
+const X2 = M.holdout_october_extra, Q = D.quote;
+const qAug = Q.forward.find(r => r.month === 8);
+const BW = M.blend_weights, mixTxt = ["xgb", "cat", "lgb"].filter(n => BW[n] > 0).sort((a, b) => BW[b] - BW[a]).map(n => `${NAMES[n]} ${Math.round(BW[n] * 100)}%`).join(" + ");
 const trapBias = ["8","9","10"].map(k => D.trap.with_market.bias_pct_by_month[k]).filter(v => v != null);
 const F = {
   n_train: D.n_train, n_val: D.n_val, cities_tr: P.shape.cities_tr, lanes_tr: P.shape.lanes_tr, n_cols: P.shape.train[1],
-  mape: blend.MAPE, r2: blend.R2, cov: M.holdout_p10_p90_coverage * 100,
+  mape: blend.MAPE, r2: X2.R2_log_rpm[CH], cov: M.holdout_p10_p90_coverage * 100,
 };
 const K = {
   pickup: D.lane.pickup, delivery: D.lane.delivery,
@@ -452,10 +460,12 @@ const K = {
   trap_bias: f1(trapBias.reduce((a, b) => a + b, 0) / trapBias.length).replace("-", "−"),
   w_lgb: Math.round(M.blend_weights.lgb * 100),
   mae: Math.round(blend.MAE), vs_base: Math.round((1 - blend.MAE / base.MAE) * 100),
+  tr_miles: fInt(D.trend.miles), tr_eq: D.trend.equipment, tr_jan: fInt(D.trend.monthly[1]), tr_oct: fInt(D.trend.monthly[10]),
   dec_lo: fInt(M.december_range[0]), dec_hi: fInt(M.december_range[1]),
+  q_cost: Math.round(qAug.with_quote_MAE - qAug.without_quote_MAE), mae2: Math.round(X2.two_months_ahead.MAE),
 };
 $("#ship-line").innerHTML = CH === "blend"
-  ? `Three tuned tree models, <b>blended</b>. LightGBM carries ${Math.round(M.blend_weights.lgb * 100)}%.`
+  ? `Three tuned tree models; the <b>blend</b> ships: ${mixTxt}. It beat every single model on both checks, by a small margin.`
   : `<b>${NAMES[CH]}</b>, chosen over a blend and two challengers. The blend didn't beat it, so the simpler model ships.`;
 $$("[data-k]").forEach(n => { n.textContent = K[n.dataset.k] ?? ""; });
 $$("[data-count]").forEach(n => { n.textContent = FMT[n.dataset.fmt](F[n.dataset.count]); });
@@ -615,6 +625,97 @@ function lines(o) {
   r._X = X; r._Y = Y; r._m = m; r._h = h;
   return r;
 }
+// price trend for loads like the December lane: real weekly medians, real lane loads,
+// the shipped model on October, and the December forecast. One chart that can zoom
+// from December alone out to the whole year (o.start: "dec" | "year").
+function trendChart(o) {
+  const T = D.trend, w = o.w, h = o.h || Math.round(w * .58), narrow = w < 500;
+  const m = { t: 22, r: narrow ? 64 : 92, b: 30, l: narrow ? 46 : 54 };
+  const t0 = Date.parse("2025-01-01"), dn = d => (Date.parse(d) - t0) / 864e5;
+  const real = T.weekly.map(p => ({ x: dn(p.d) + 3, y: p.v, n: p.n, d: p.d }));
+  const model = T.oct_model.map(p => ({ x: dn(p.d) + 3, y: p.v, n: p.n, d: p.d }));
+  const laneDots = T.lane_loads.filter(p => p.eq === T.equipment).map(p => ({ x: dn(p.d), y: p.v, d: p.d }));
+  // December forecast as weekly medians (Monday-start weeks, plotted mid-week), the same summary as the black
+  // line. Daily values swing ~2% with the weekday (Sundays cheapest), which the weekly real line averages away.
+  const med = a => { const v = a.slice().sort((x, y) => x - y), k = v.length >> 1; return v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2; };
+  const weeksOf = rows => { const g = new Map(); rows.forEach(p => { const d = new Date(p.date + "T00:00:00Z"), ws = new Date(d - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); (g.get(ws) || g.set(ws, []).get(ws)).push(p); }); return [...g].map(([ws, ps]) => ({ x: dn(ws) + 3, y: med(ps.map(p => p.predicted_rate)), lo: med(ps.map(p => p.p10)), hi: med(ps.map(p => p.p90)), n: ps.length, d: ws })); };
+  // zoomed into December: one point per day; zoomed out to the year: weekly medians, like the black line
+  const decDaily = o.forecast ? D.december.map(p => ({ x: dn(p.date), y: p.predicted_rate, lo: p.p10, hi: p.p90, d: p.date, n: 1 })) : [];
+  const decWeekly = o.forecast ? weeksOf(D.december) : [];
+  const DAILY_SPAN = 60; // days on screen below which the December forecast is drawn daily
+  let dec = decDaily;
+  const ext = (pts, pad) => { const ys = pts.flatMap(p => p.lo != null ? [p.lo, p.hi, p.y] : [p.y]); const a = Math.min(...ys), b = Math.max(...ys), k = (b - a) * pad; return [a - k, b + k]; };
+  const all = [...real, ...laneDots, ...decWeekly];
+  const YEAR = [-3, o.forecast ? 365 : 304, ...ext(all, .06)];
+  const DEC = decDaily.length ? [decDaily[0].x - .5, decDaily[decDaily.length - 1].x + .5, ...ext(decDaily, .1)] : YEAR;
+  const r = svgRoot(w, h, o.label || `Price of a ${fInt(T.miles)}-mile ${T.equipment} load over 2025: real weekly prices for similar loads, real loads on ${D.lane.pickup} to ${D.lane.delivery}` + (o.forecast ? ", and the December forecast with its P10–P90 band" : ""));
+  const cid = "clip-" + Math.random().toString(36).slice(2, 8);
+  const defs = s("defs", {}, r); s("rect", { x: m.l, y: m.t - 6, width: w - m.l - m.r + 4, height: h - m.t - m.b + 6 }, s("clipPath", { id: cid }, defs));
+  const body = s("g", {}, r);
+  const axes = s("g", {}, body), plot = s("g", { "clip-path": `url(#${cid})` }, body), labels = s("g", {}, body);
+  let dom = (o.start === "dec" ? DEC : YEAR).slice();
+  const dayLbl = x => { const d = new Date(t0 + x * 864e5); return MON[d.getUTCMonth()] + " " + d.getUTCDate(); };
+  function draw() {
+    const [x0, x1, y0, y1] = dom, X = lin(x0, x1, m.l, w - m.r), Y = lin(y0, y1, h - m.b, m.t), span = x1 - x0;
+    axes.replaceChildren(); plot.replaceChildren(); labels.replaceChildren();
+    dec = span <= DAILY_SPAN ? decDaily : decWeekly;
+    for (const t of niceTicks(y0, y1, 4)) { s("line", { class: "gridl", x1: m.l, x2: w - m.r, y1: Y(t), y2: Y(t) }, axes); txt(axes, m.l - 8, Y(t) + 4, "$" + fInt(t), { "text-anchor": "end" }); }
+    s("line", { class: "axis", x1: m.l, x2: w - m.r, y1: h - m.b, y2: h - m.b }, axes);
+    if (span > 60) { for (let k = 0; k < 12; k++) { const x = dn(`2025-${String(k + 1).padStart(2, "0")}-15`); if (x >= x0 && x <= x1) txt(axes, X(x), h - m.b + 18, narrow ? MON[k][0] : MON[k], { "text-anchor": "middle" }); } }
+    else { for (const d of [1, 8, 15, 22, 29]) { const x = dn(`2025-12-${String(d).padStart(2, "0")}`); if (x >= x0 && x <= x1) txt(axes, X(x), h - m.b + 18, "Dec " + d, { "text-anchor": "middle" }); } }
+    if (o.forecast && span > 60) { // November: nothing known yet
+      const a = X(dn("2025-11-01")), b = X(dn("2025-12-01"));
+      s("rect", { x: a, y: m.t, width: b - a, height: h - m.t - m.b, fill: "rgba(23,19,14,.05)" }, plot);
+      txt(plot, (a + b) / 2, m.t + 14, narrow ? "Nov" : "Nov: no prices", { class: "lbl", "text-anchor": "middle" });
+    }
+    if (dec.length) {
+      const d = "M" + dec.map(p => `${X(p.x).toFixed(1)} ${Y(p.hi).toFixed(1)}`).join(" L") + " L" + dec.slice().reverse().map(p => `${X(p.x).toFixed(1)} ${Y(p.lo).toFixed(1)}`).join(" L") + "Z";
+      s("path", { d, fill: "rgba(23,132,199,.16)" }, plot);
+    }
+    const path = (pts, attrs) => s("path", { d: "M" + pts.map(p => `${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(" L"), fill: "none", "stroke-linejoin": "round", ...attrs }, plot);
+    path(real, { stroke: C.ink, "stroke-width": 2.2 });
+    if (o.forecast && model.length) path(model, { stroke: C.lgb, "stroke-width": 2.2, "stroke-dasharray": "5 4" });
+    if (dec.length) path(dec, { stroke: C.lgb, "stroke-width": 3 });
+    laneDots.forEach(p => s("circle", { cx: X(p.x), cy: Y(p.y), r: narrow ? 3.5 : 4.5, fill: C.paper, stroke: C.ink, "stroke-width": 1.8 }, plot));
+    // end labels, pushed apart
+    const ends = [];
+    if (span > 60 || !dec.length) { const l = real[real.length - 1]; if (l.x <= x1) ends.push({ x: X(l.x), y: Y(l.y), t: "real", c: C.ink }); }
+    if (dec.length) { const l = dec[dec.length - 1]; ends.push({ x: X(l.x), y: Y(l.y), t: "forecast", c: C.lgb }); }
+    ends.sort((a, b) => a.y - b.y); for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 16) ends[k].y = ends[k - 1].y + 16;
+    ends.forEach(e => txt(labels, Math.min(e.x + 8, w - m.r + 8), e.y + 4, e.t, { class: "val", style: `fill:${e.c}` }));
+    r._X = X; r._Y = Y;
+  }
+  draw();
+  // hover: nearest point in x across every layer
+  const base = [...real.map(p => ({ ...p, k: "real" })), ...laneDots.map(p => ({ ...p, k: "lane" })), ...(o.forecast ? model.map(p => ({ ...p, k: "model" })) : [])];
+  const hit = s("rect", { class: "hit", x: m.l, y: m.t, width: w - m.l - m.r, height: h - m.t - m.b, tabindex: 0 }, r);
+  const rows = p => p.k === "decd" ? [{ head: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(p.d + "T00:00:00Z").getUTCDay()] + " " + dayLbl(p.x) + ", 2025" }, { value: fUsd(p.y), label: "forecast", color: C.lgb }, { value: `${fUsd(p.lo)} – ${fUsd(p.hi)}`, label: "P10–P90" }]
+    : p.k === "dec" ? [{ head: "Week of " + dayLbl(p.x - 3) }, { value: fUsd(p.y), label: `forecast, median of ${p.n} days`, color: C.lgb }, { value: `${fUsd(p.lo)} – ${fUsd(p.hi)}`, label: "P10–P90, weekly median" }]
+    : p.k === "lane" ? [{ head: dayLbl(p.x) + ", 2025" }, { value: fUsd(p.y, 2), label: `real load, ${D.lane.pickup} → ${D.lane.delivery}`, color: C.ink }]
+    : [{ head: "Week of " + dayLbl(p.x - 3) }, { value: fUsd(p.y), label: p.k === "model" ? `${NAMES[CH]} on October (never seen)` : `real, median of ${p.n} similar loads`, color: p.k === "model" ? C.lgb : C.ink }];
+  hit.addEventListener("pointermove", e => {
+    const pt = r.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const loc = pt.matrixTransform(r.getScreenCTM().inverse());
+    const pts = [...base, ...dec.map(p => ({ ...p, k: p.n === 1 ? "decd" : "dec" }))];
+    const vis = pts.filter(p => p.x >= dom[0] && p.x <= dom[1]);
+    const best = vis.reduce((a, b) => Math.hypot(r._X(b.x) - loc.x, r._Y(b.y) - loc.y) < Math.hypot(r._X(a.x) - loc.x, r._Y(a.y) - loc.y) ? b : a, vis[0]);
+    if (best) showTip(e, rows(best));
+  });
+  hit.addEventListener("pointerleave", hideTip);
+  // zoom between December and the year
+  let raf = 0;
+  r.zoomTo = (target, ms) => {
+    cancelAnimationFrame(raf); const from = dom.slice(), to = target === "dec" ? DEC : YEAR;
+    if (!ms) { dom = to.slice(); draw(); return; }
+    const t1 = performance.now(), ease = t => 1 - Math.pow(1 - t, 4);
+    const step = now => { const k = ease(Math.min(1, (now - t1) / ms)); dom = from.map((v, i) => v + (to[i] - v) * k); draw(); if (k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  };
+  const leg = legend([{ name: `real: weekly median of similar ${T.equipment} loads (${T.dmin}–${T.dmax} mi), priced at ${fInt(T.miles)} mi`, color: C.ink, line: true },
+    { name: `real loads on ${D.lane.pickup} → ${D.lane.delivery}`, color: C.paper },
+    ...(o.forecast ? [{ name: `${NAMES[CH]}: December forecast with P10–P90, daily up close, weekly median next to the year (October dashed)`, color: C.lgb, line: true }] : [])]);
+  leg.children[1].querySelector("i").style.cssText = `width:10px;height:10px;border-radius:50%;border:1.8px solid ${C.ink};background:${C.paper}`;
+  return { svg: r, legend: leg };
+}
 // histogram
 function hist(o) {
   const w = o.w, h = o.h || Math.round(w * .42), m = { t: 12, r: 8, b: o.bpad ?? 28, l: o.lpad ?? 8 };
@@ -640,11 +741,13 @@ function gbars(o) {
   const Y = lin(min, max, h - m.b, m.t), gw = (w - m.l - m.r) / o.groups.length, bw = Math.min(30, (gw - 16) / o.series.length);
   for (const t of niceTicks(min, max, 4)) { s("line", { class: "gridl", x1: m.l, x2: w - m.r, y1: Y(t), y2: Y(t) }, r); txt(r, m.l - 6, Y(t) + 4, o.yFmt(t), { "text-anchor": "end" }); }
   s("line", { class: "axis", x1: m.l, x2: w - m.r, y1: h - m.b, y2: h - m.b }, r);
+  if (min < 0 && max > 0) s("line", { x1: m.l, x2: w - m.r, y1: Y(0), y2: Y(0), stroke: C.ink, "stroke-width": 1.2 }, r);
   o.groups.forEach((g, gi) => {
     const gx = m.l + gi * gw + (gw - bw * o.series.length - 2 * (o.series.length - 1)) / 2;
     o.series.forEach((sr, si) => {
       const v = sr.values[gi]; if (v == null) return;
-      const b = s("rect", { class: "bar grow", x: gx + si * (bw + 2), y: Y(v), width: bw, height: h - m.b - Y(v), rx: 2, fill: sr.color, style: `--d:${(gi * o.series.length + si) * .05}s` }, r);
+      const y0 = Y(Math.min(Math.max(0, min), max)); // bars grow from zero, so negative values point down
+      const b = s("rect", { class: "bar grow", x: gx + si * (bw + 2), y: Math.min(Y(v), y0), width: bw, height: Math.max(1, Math.abs(y0 - Y(v))), rx: 2, fill: sr.color, style: `--d:${(gi * o.series.length + si) * .05}s` }, r);
       tipOn(b, () => [{ head: g }, ...o.series.map(q => ({ value: q.values[gi] == null ? "–" : o.tipFmt(q.values[gi]), label: q.name, color: q.color }))]);
       if (o.valLabels) txt(r, gx + si * (bw + 2) + bw / 2, Y(v) - 5, o.yFmt(v), { "text-anchor": "middle", class: "val", style: "font-size:11px" });
     });
@@ -741,6 +844,26 @@ function cityMap(w, opts = {}) {
   return r;
 }
 
+// quote_signal regime: per day, the slope of quote_signal against log(distance). Inputs only, so
+// November and December (no prices) can be drawn too. Three states: falling, rising, dead.
+function quoteChart(o) {
+  const w = o.w, h = o.h || Math.round(w * .5), m = { t: 22, r: 12, b: 30, l: 46 };
+  const r = svgRoot(w, h, "Daily slope of quote_signal against log distance, January to December 2025. Live with a negative or positive sign in most months, near zero in August, November and December.");
+  const t0 = Date.parse("2025-01-01"), day = d => (Date.parse(d) - t0) / 864e5;
+  const X = lin(0, 364, m.l, w - m.r), Y = lin(-.42, .42, h - m.b, m.t);
+  s("rect", { x: X(day("2025-11-01")), y: m.t, width: X(364) - X(day("2025-11-01")), height: h - m.t - m.b, fill: "rgba(23,19,14,.07)" }, r);
+  txt(r, w - m.r, m.t - 6, w < 500 ? "Nov–Dec" : "Nov–Dec: what we forecast", { class: "lbl", "text-anchor": "end" });
+  for (const t of [-.3, 0, .3]) { s("line", { class: "gridl", x1: m.l, x2: w - m.r, y1: Y(t), y2: Y(t) }, r); txt(r, m.l - 6, Y(t) + 4, (t > 0 ? "+" : t < 0 ? "−" : "") + Math.abs(t).toFixed(1), { "text-anchor": "end" }); }
+  s("line", { class: "axis", x1: m.l, x2: w - m.r, y1: h - m.b, y2: h - m.b }, r);
+  MON.forEach((mn, i) => txt(r, X(day(`2025-${String(i + 1).padStart(2, "0")}-15`)), h - m.b + 18, w < 500 ? mn[0] : mn, { "text-anchor": "middle" }));
+  const col = { falling: C.ink, rising: C.lgb, dead: C.bad };
+  Q.daily.forEach((p, i) => {
+    const c = s("circle", { cx: X(day(p.d)), cy: Y(Math.max(-.42, Math.min(.42, p.slope))), r: w < 500 ? 2.2 : 3, fill: p.split === "validation" ? C.paper : col[p.regime], stroke: col[p.regime], "stroke-width": 1.4, class: "pop", style: `--d:${(i / Q.daily.length) * .8}s` }, r);
+    tipOn(c, () => [{ head: p.d + (p.split === "validation" ? " · no prices" : "") }, { value: (p.slope > 0 ? "+" : "") + p.slope.toFixed(2), label: "slope vs log distance", color: col[p.regime] }, { value: p.regime, label: "state" }]);
+  });
+  return r;
+}
+
 // ========== STORY VISUALS ==========
 const storyW = () => innerWidth < 860 ? 380 : 640;
 function buildStory() {
@@ -786,6 +909,9 @@ function buildStory() {
     scribble(gn, r._X(p0.x), r._Y(p0.y), 30, 22, C.bad);
     txt(gn, r._X(p0.x) + 42, r._Y(p0.y) + 8, "short = pricey per mile", { class: "hnd" });
     $("#v-data").replaceChildren(r);
+    const tc = trendChart({ w: W, h: Math.round(W * .56) });
+    wrapBeat(tc.svg, .72);
+    $("#v-data-b").replaceChildren(el("div", { style: "width:100%" }, [tc.legend, tc.svg]));
   }
   // pre-processing A: corrupted labels histogram, B: unseen cities
   {
@@ -822,33 +948,36 @@ function buildStory() {
     ];
     const hb = hbars({ w: W, data: costs, fmt: v => "$" + f1(v), rowH: W < 500 ? 30 : 38, labW: W < 500 ? 120 : 150, label: "Forward-in-time clean MAE with and without market features" });
     wrapBeat(hb, .32);
-    wrap.append(r, el("div", { class: "meta", text: "Average miss per load, forward CV (Jul–Oct)", style: "font-size:.6875rem" }), hb);
+    wrap.append(r, el("div", { class: "meta", text: "How far off each price is, on average · tested on Jul–Oct", style: "font-size:.6875rem" }), hb);
     $("#v-model-a").replaceChildren(wrap);
-    // model B: blend weights + trial counts
-    const wts = ["lgb", "xgb", "cat", "blend"].map(n => ({ label: NAMES[n] + (n === CH ? " · ships" : ""), strong: n === CH, value: HO[n].clean.MAE, fill: n === CH ? C.lgb : "none", stroke: C.ink, tip: [...(n !== "blend" ? [{ value: `${D.trials[n]?.points.length ?? "–"} trials`, label: "completed in Optuna" }] : [{ value: `${Math.round(M.blend_weights.lgb * 100)}% / ${Math.round(M.blend_weights.xgb * 100)}% / ${Math.round(M.blend_weights.cat * 100)}%`, label: "LGB / XGB / Cat weights" }]), { value: fUsd(M.oof_MAE[n], 2), label: "out-of-fold MAE" }] }));
-    const wb = hbars({ w: W, data: wts, fmt: v => "$" + f1(v), rowH: W < 500 ? 36 : 48, labW: W < 500 ? 120 : 160, label: "October holdout clean MAE per model and the blend" });
-    wrapBeat(wb, .66);
-    const wrapB = el("div", { style: "width:100%" }, [el("div", { class: "meta", text: "Average miss per load · sealed October", style: "font-size:.6875rem;margin-bottom:.4rem" }), wb]);
-    $("#v-model-b").replaceChildren(wrapB);
+    // model B: the quote signal's daily state across the year, then what it cost in August
+    const qc = quoteChart({ w: W, h: Math.round(W * .42) });
+    wrapBeat(qc, .42);
+    const qb = hbars({ w: W, data: [{ label: "with quote signal", value: qAug.with_quote_MAE, fill: C.bad }, { label: "without it", value: qAug.without_quote_MAE, fill: C.ink }], fmt: v => "$" + f1(v), rowH: W < 500 ? 30 : 38, labW: W < 500 ? 120 : 150, label: "August, trained January to July: clean MAE with and without quote_signal" });
+    wrapBeat(qb, .55);
+    $("#v-model-b").replaceChildren(el("div", { style: "width:100%;display:grid;gap:.4rem" }, [
+      el("div", { class: "meta", text: "Quote signal vs distance, each day · black and blue: live, red: silent", style: "font-size:.6875rem" }), qc,
+      el("div", { class: "meta", text: "How far off each price is, on average · August, the first silent month", style: "font-size:.6875rem" }), qb]));
   }
   // results A: ladder; B: december
   {
     const isShip = n => n.startsWith(NAMES[CH]);
-    const lad = D.ladder.map(l => ({ label: l.name.replace("Baseline: median $/mile by equipment x distance", "Baseline: $/mile table").replace(" tuned", "") + (isShip(l.name) ? " · ships" : ""), value: l.mae, fill: isShip(l.name) ? C.lgb : /Baseline/.test(l.name) ? "none" : C.ink2, stroke: /Baseline/.test(l.name) ? C.ink : null, strong: isShip(l.name) }));
+    const lad = D.ladder.map(l => ({ label: l.name.replace("Baseline: median $/mile by equipment x distance", "Simple rule: usual $/mile").replace(" tuned", "") + (isShip(l.name) ? " · ships" : ""), value: l.mae, fill: isShip(l.name) ? C.lgb : /Baseline/.test(l.name) ? "none" : C.ink2, stroke: /Baseline/.test(l.name) ? C.ink : null, strong: isShip(l.name) }));
     const hb = hbars({ w: W, data: lad, fmt: v => "$" + f1(v), rowH: W < 500 ? 34 : 46, labW: W < 500 ? 130 : 200, label: "Clean MAE on the sealed October holdout, baseline to blend" });
     wrapBeat(hb, 0);
-    $("#v-res-a").replaceChildren(el("div", { style: "width:100%" }, [el("div", { class: "meta", text: "Average miss per load · October, never seen in tuning", style: "font-size:.6875rem;margin-bottom:.4rem" }), hb]));
-    const dec = D.december.map(d => ({ x: +d.date.slice(8, 10), y: d.predicted_rate, lo: d.p10, hi: d.p90 }));
-    const r = lines({ w: W, h: Math.round(W * .56), series: [{ name: "forecast", color: C.ink, points: dec, width: 3 }], band: dec, bandName: "P10–P90", xFmt: v => "Dec " + v, xTicks: [1, 8, 15, 22, 29].filter(v => v <= dec.length), yFmt: v => "$" + fInt(v), label: `Daily forecast for ${D.lane.pickup} to ${D.lane.delivery} in December, with the P10–P90 band`, rpad: W < 500 ? 62 : 76, xTip: v => `Dec ${v}, 2025` });
-    const gd = wrapBeat(r, .62);
-    txt(gd, r._X(dec[2].x), r._Y(dec[2].hi) - 12, "P10–P90 band", { class: "hnd", style: "font-size:18px" });
-    $("#v-res-b").replaceChildren(r);
+    $("#v-res-a").replaceChildren(el("div", { style: "width:100%" }, [el("div", { class: "meta", text: "How far off each price is, on average · October, never seen in tuning", style: "font-size:.6875rem;margin-bottom:.4rem" }), hb]));
+    const tc = trendChart({ w: W, h: Math.round(W * .56), forecast: true, start: "dec" });
+    const gd = wrapBeat(tc.svg, .55);
+    const gz = s("g", { class: "beat", "data-at": .8 }, tc.svg); // zoom-out trigger
+    new MutationObserver(() => tc.svg.zoomTo(gz.classList.contains("in") ? "year" : "dec", STATIC ? 0 : 1400)).observe(gz, { attributes: true, attributeFilter: ["class"] });
+    if (STATIC) tc.svg.zoomTo("year", 0);
+    $("#v-res-b").replaceChildren(el("div", { style: "width:100%" }, [tc.legend, tc.svg]));
   }
   // actionables: three numbered cards drawn as pasted notes
   {
     const acts = [
       ["Ship it with a gate", `Weekly retrain behind the same forward holdout. ${NAMES[CH]} now; a challenger ships only if it wins forward.`],
-      ["Watch the bias, not just the error", `Alert when realized monthly bias passes ±2%. That is how the market trap would show up live.`],
+      ["Watch the bias, not just the error", `Alert when realized monthly bias passes ±2%, and watch the quote signal's state. Both traps would show up there first.`],
       ["Feed it better signals", `Lane history and real market signals such as tender rejections, always validated forward.`],
     ];
     const box = el("div", { style: "width:100%;display:grid;gap:clamp(.5rem,1.4vw,1rem)" });
@@ -985,14 +1114,14 @@ section("prep", "Pre-processing", "What was broken, what was fixed, and which fe
       el("ol", { class: "prose" }, [
         el("li", { html: "<b>clean_inputs</b>: absolute weights with a sign-flip flag, missing-weight flag, missing-market flag. Never reads the target." }),
         el("li", { html: `<b>flag_bad_labels</b>: price per mile against its equipment × distance-decile median; outside ${D.label_band[0]}×–${D.label_band[1]}× is flagged. Used to drop rows from training only.` }),
-        el("li", { html: "<b>features</b>: geography as coordinates, deltas, bearing, crow-fly miles and circuity; equipment code; weight; quote signal; day of week, weekend and distance to the nearest holiday." }),
+        el("li", { html: "<b>features</b>: geography as coordinates, deltas, bearing, crow-fly miles and circuity; equipment code; weight; day of week, weekend and distance to the nearest holiday. No market index and no quote signal (the two traps below)." }),
         el("li", { html: "<b>target</b>: log(price per mile). Errors become relative and variance stabilizes; predictions convert back to dollars." }),
       ]),
     ]));
-    const ex = { market_index: "market trap", mi_day: "market trap", mi_day_dev: "market trap", mi_7d: "market trap", market_index_missing: "market trap" };
-    root.append(zsec("Features", `${D.features.filter(f => f.in_model).length} go into the model; ${D.features.filter(f => !f.in_model).length} market features are built for diagnostics and kept out.`, [
+    const ex = { market_index: "market trap", mi_day: "market trap", mi_day_dev: "market trap", mi_7d: "market trap", market_index_missing: "market trap", quote_signal: "quote trap: dead in Nov–Dec" };
+    root.append(zsec("Features", `${D.features.filter(f => f.in_model).length} go into the model; ${D.features.filter(f => !f.in_model).length} are built for diagnostics and kept out: the market features and the quote signal.`, [
       table(["Feature", "Used by the model", "Why not"], D.features.map(f => [f.name, f.in_model ? "yes" : "no", f.in_model ? "" : ex[f.name] || ""])),
-      fig(hbars({ w: Math.min(w, 760), data: D.importance.map(i => ({ label: i.name, value: i.pct, color: C.lgb })), fmt: v => f1(v) + "%", rowH: 28, label: "Final LightGBM gain importance, top 12" }), "Share of total split gain in the final LightGBM. Geography and distance dominate; the quote signal adds real information."),
+      fig(hbars({ w: Math.min(w, 760), data: D.importance.map(i => ({ label: i.name, value: i.pct, color: C.lgb })), fmt: v => f1(v) + "%", rowH: 28, label: "Final LightGBM gain importance, top 12" }), "Share of total split gain in the final LightGBM. Distance, geography and equipment carry the price; the calendar adds the weekday and holiday swing."),
     ]));
     const t = D.trap, mo = Object.keys(t.with_market.bias_pct_by_month);
     root.append(zsec("The market trap", "In-sample, the daily market index tracks rate swings. Forward in time it under-prices every month it is used. Same LightGBM, same folds; only the market features change.", [
@@ -1004,6 +1133,15 @@ section("prep", "Pre-processing", "What was broken, what was fixed, and which fe
         ["With market features", fUsd(t.with_market.clean_MAE, 2), K.trap_bias + "%"],
         { cells: ["Without (shipped)", fUsd(t.without_market.clean_MAE, 2), f1(["8", "9", "10"].map(k => t.without_market.bias_pct_by_month[k]).reduce((a, b) => a + b, 0) / 3).replace("-", "−") + "%"], _win: true },
       ]),
+    ]));
+    const fq = Q.forward, half = Math.max(280, (w - 30) / (w > 760 ? 2 : 1)), pcm = Object.keys(Q.partial_corr).map(Number);
+    root.append(zsec("The quote trap", `quote_signal looked like the second-best feature. It is not one signal but three. Each day its level either falls with distance (slope ≈ −0.29) or rises with it (≈ +0.29), and the sign of its link to price flips with it. In August it goes silent: no slope, double the noise, zero correlation with price. ${Q.validation_dead_share === 1 ? "Every November–December day is silent too" : `${Math.round(Q.validation_dead_share * 100)}% of November–December days are silent too`}. So the feature is off for the months we forecast. Everything here is computed from inputs or from labelled months only.`, [
+      fig(quoteChart({ w, h: Math.round(Math.min(w * .36, 300)) }), "One dot per day: slope of quote_signal on log(distance) across that day's loads, with equipment as intercepts. Hollow dots are November–December (no prices needed to compute it).", legend([{ name: "falling with distance", color: C.ink }, { name: "rising with distance", color: C.lgb }, { name: "silent", color: C.bad }])),
+      el("div", { class: "grid2" }, [
+        fig(gbars({ w: half, h: 240, groups: pcm.map(m => MON[m - 1]), series: [{ name: "partial correlation", color: C.ink2, values: pcm.map(m => Q.partial_corr[m]) }], min: -1, max: 1, yFmt: v => v.toFixed(1), tipFmt: v => v.toFixed(3), label: "Monthly partial correlation of quote_signal with log price per mile" }), "Correlation of quote_signal with price per mile after removing distance and equipment, per month. Strong, but its sign flips; zero in August."),
+        fig(gbars({ w: half, h: 240, groups: fq.map(r => MON[r.month - 1]), series: [{ name: "with quote", color: C.bad, values: fq.map(r => r.with_quote_MAE) }, { name: "without", color: C.ink, values: fq.map(r => r.without_quote_MAE) }], yFmt: v => "$" + fInt(v), tipFmt: v => fUsd(v, 2), label: "One-month-ahead clean MAE with and without quote_signal" }), "Train on every month before, predict the next one. Same untuned LightGBM. With the quote, the model breaks each time a state appears for the first time (April, August). Without it, error follows price-level shifts (May, June).", legend([{ name: "with quote signal", color: C.bad }, { name: "without", color: C.ink }])),
+      ]),
+      el("p", { class: "prose", text: "Why the October score looked so good with it: October's state had already been seen (April, May, July), so the quote worked. Nov–Dec look like August, which the old model met once. On the December chart rows (which have no quote at all) the old model swung from $791 to $859 depending on which value was filled in. The shipped model does not use it, and the daily slope goes on the monitoring list: if the signal comes back to life, it can be tested again." }),
     ]));
   });
 
@@ -1030,6 +1168,7 @@ section("train", "Training", "Three gradient-boosted models, forward-in-time fol
       random_strength: "Noise added to split scores; makes CatBoost's choices less greedy.",
       bagging_temperature: "Strength of CatBoost's Bayesian row resampling. 0 = no resampling.",
       border_count: "Number of bins each numeric feature is cut into.",
+      half_life: "Recency weighting, in days: a load this many days older than the newest counts half as much. Lets the model follow the latest price level.",
     };
     const GROW = { lgb: "Grows leaf-wise: always splits the leaf with the largest gain.", xgb: "Grows level-wise (depth-wise), with second-order gradients.", cat: "Grows symmetric (oblivious) trees: one split per level, very regular." };
     const cards = el("div", { class: "grid3" });
@@ -1075,14 +1214,15 @@ section("train", "Training", "Three gradient-boosted models, forward-in-time fol
       table(["Model", "Blend weight", "Out-of-fold MAE", "Holdout clean MAE", "Ships"], [...names, "blend"].map(n => ({ cells: [NAMES[n], n === "blend" ? "100%" : Math.round(M.blend_weights[n] * 100) + "%", fUsd(M.oof_MAE[n], 2), fUsd(HO[n].clean.MAE, 2), n === CH ? "yes" : ""], _win: n === CH }))),
     ]));
     const exps = D.experiments.filter(e => e.clean != null && !e.broken);
-    root.append(zsec("Experiment log", "One change per experiment, forward CV on Jul–Oct test months (before tuning). Lower is better.", [
+    root.append(zsec("Experiment log", "One change per experiment, forward CV on Jul–Oct test months, run before tuning and before the quote finding (most rows still include quote_signal). Lower is better.", [
       fig(hbars({ w: Math.min(w, 900), data: exps.slice().sort((a, b) => a.clean - b.clean).map(e => ({ label: e.tag, value: e.clean, color: /no_market|l2_no/.test(e.tag) ? C.lgb : /keep_bad|default|monotone|mi_row/.test(e.tag) ? C.bad : C.ink2, tip: [{ value: e.note, label: "" }, { value: fUsd(e.all, 2), label: "all-rows MAE" }] })), fmt: v => "$" + f1(v), rowH: 28, labW: Math.min(220, w * .42), label: "Experiment ladder by clean MAE" }), `Blue = variants without market features; red = variants that keep market features or the corrupted labels. ${D.experiments.filter(e => e.broken).length ? D.experiments.filter(e => e.broken).map(e => e.tag).join(", ") + " diverged with default settings and are left out." : ""}`),
     ]));
     root.append(zsec("Metrics, in plain words", "", [el("dl", { class: "glossary" }, [
       ["MAE", "Average absolute miss per load, in dollars. The headline number: a pricing desk thinks in dollars."],
       ["RMSE", "Like MAE but squares errors first, so big misses weigh more."],
       ["MAPE", "Average miss as a percent of the true price. Treats a $300 and a $5,000 load fairly."],
-      ["R²", "Share of the price variance the model explains. 1.0 is perfect."],
+      ["R²", "Share of the variance the model explains (1.0 is perfect). On dollars it is ≈ 0.99 even for the simple rule, because distance spreads prices so widely. R² on log price per mile removes distance; that one is reported first."],
+      ["95% interval", "Range from resampling whole October days 2,000 times. Days, not loads, because loads on the same day share the market."],
       ["Clean vs all rows", "Clean drops the corrupted labels from scoring; all-rows keeps them. No model can predict a typo, so both are reported."],
       ["Out-of-fold (OOF)", "Predictions on the tuning folds' test months from models that never trained on them. Used to weight the blend."],
       ["P10–P90 coverage", "Share of October loads whose true price fell between the 10th and 90th percentile predictions. 80% is the target."],
@@ -1096,8 +1236,10 @@ section("results", "Results", `${NAMES[CH]} ships, chosen over a blend and two c
   (root, w) => {
     const keys = ["baseline", "lgb", "xgb", "cat", "blend"];
     root.append(zsec("October holdout", "Trained on January–September, scored once on October. Corrupted rows included in the all-rows columns.", [
-      table(["Model", "MAE", "RMSE", "MAPE", "R²", "MAE (all rows)", "MAPE (all rows)"], keys.map(k => ({ cells: [NAMES[k] + (k === CH ? " (ships)" : ""), fUsd(HO[k].clean.MAE, 2), fUsd(HO[k].clean.RMSE, 2), f2(HO[k].clean.MAPE) + "%", Number(HO[k].clean.R2).toFixed(3), fUsd(HO[k].all_rows.MAE, 2), f2(HO[k].all_rows.MAPE) + "%"], _win: k === CH }))),
-      el("p", { class: "prose", text: `P10–P90 coverage on October: ${f1(M.holdout_p10_p90_coverage * 100)}% (target 80%). Median absolute percent error ${D.ape_median}%, 90th percentile ${D.ape_p90}%.` }),
+      table(["Model", "MAE", "RMSE", "MAPE", "R² $/mile", "R² $", "MAE (all rows)", "MAPE (all rows)"], keys.map(k => ({ cells: [NAMES[k] + (k === CH ? " (ships)" : ""), fUsd(HO[k].clean.MAE, 2), fUsd(HO[k].clean.RMSE, 2), f2(HO[k].clean.MAPE) + "%", Number(X2.R2_log_rpm[k]).toFixed(3), Number(HO[k].clean.R2).toFixed(3), fUsd(HO[k].all_rows.MAE, 2), f2(HO[k].all_rows.MAPE) + "%"], _win: k === CH }))),
+      el("p", { class: "prose", text: `How sure: resampling whole October days (${X2.bootstrap.reps} times, because loads on the same day are not independent), the 95% interval for the MAE is ${fUsd(X2.bootstrap.MAE_ci95[0], 2)}–${fUsd(X2.bootstrap.MAE_ci95[1], 2)} and the gain over the simple rule is ${f1(X2.bootstrap.gain_vs_baseline_ci95[0])}–${f1(X2.bootstrap.gain_vs_baseline_ci95[1])}%. Mean bias ${f2(X2.bias_pct)}%. P10–P90 coverage ${f1(M.holdout_p10_p90_coverage * 100)}% (target 80%). Median absolute percent error ${D.ape_median}%, 90th percentile ${D.ape_p90}%.` }),
+      el("p", { class: "prose", text: `Read R² with care. On dollars every model, even the simple rule, scores ≈ 0.99, because distance alone spreads prices from $200 to $6,700. R² on price per mile takes distance out and is the one that separates models.` }),
+      el("p", { class: "prose", text: `December sits two months past the last label. Trained through August and scored on October (September skipped), the same model's MAE is ${fUsd(X2.two_months_ahead.MAE, 2)} (MAPE ${f2(X2.two_months_ahead.MAPE)}%, bias ${f2(X2.two_months_ahead.bias_pct)}%). That is the closer guide for December.` }),
     ]));
     // scatter
     {
@@ -1140,8 +1282,8 @@ section("results", "Results", `${NAMES[CH]} ships, chosen over a blend and two c
       fig(lines({ w, h: Math.round(Math.min(w * .3, 240)), series: [{ name: "bias", color: C.ink, points: D.bias_by_day.map(b => ({ x: +b.d.slice(8, 10), y: b.v })), label: false }], ref: 0, xFmt: v => "Oct " + v, xTicks: [1, 8, 15, 22, 29], yFmt: v => f1(v) + "%", label: "Daily bias on October" }), "Zero line dashed."),
     ]));
     const dec = D.december.map(d => ({ x: +d.date.slice(8, 10), y: d.predicted_rate, lo: d.p10, hi: d.p90 }));
-    root.append(zsec("The December chart", `${D.lane.pickup} → ${D.lane.delivery}, ${fInt(D.lane.distance)} mi, ${D.lane.equipment}, ${fInt(D.lane.weight)} lb. These rows ship without market_index, quote_signal or coordinates: coordinates come from the city table and quote_signal is set to its December median, so the chart isolates the date effect.`, [
-      fig(lines({ w, h: Math.round(Math.min(w * .4, 320)), series: [{ name: "forecast", color: C.ink, points: dec, width: 2.6 }], band: dec, bandName: "P10–P90", xFmt: v => "Dec " + v, xTicks: [1, 8, 15, 22, 29], yFmt: v => "$" + fInt(v), xTip: v => `Dec ${v}, 2025`, label: "December forecast with P10–P90 band" }), `Range ${fUsd(M.december_range[0], 2)} to ${fUsd(M.december_range[1], 2)}. Band from LightGBM quantile models; its coverage was checked on October.`),
+    root.append(zsec("The December chart", `${D.lane.pickup} → ${D.lane.delivery}, ${fInt(D.lane.distance)} mi, ${D.lane.equipment}, ${fInt(D.lane.weight)} lb. These rows ship without market_index, quote_signal or coordinates. Coordinates come from the city table (constant per city). The model uses neither the market index nor the quote signal, so nothing is made up: the line moves only with the weekday and the holidays, at the price level of recent months.`, [
+      fig(lines({ w, h: Math.round(Math.min(w * .4, 320)), series: [{ name: "forecast", color: C.ink, points: dec, width: 2.6 }], band: dec, bandName: "P10–P90", xFmt: v => "Dec " + v, xTicks: [1, 8, 15, 22, 29], yFmt: v => "$" + fInt(v), xTip: v => `Dec ${v}, 2025`, label: "December forecast with P10–P90 band" }), `Daily, as the brief asks. Range ${fUsd(M.december_range[0], 2)} to ${fUsd(M.december_range[1], 2)}. The up-and-down is the weekly cycle: Sundays run about 2% below Thursdays and Fridays, the same pattern as real prices in January–October. The year chart shows weekly medians, which average it away. Band from LightGBM quantile models; its coverage was checked on October.`),
       D.png ? el("figure", { class: "fig pngfig" }, [el("img", { src: "data:image/png;base64," + D.png, alt: "December chart produced by the provided score.py", loading: "lazy" }), el("figcaption", { text: "scorer_results/candidate_december.png, as produced by the provided score.py." })]) : null,
     ]));
     const vs = M.validation_prediction_summary;
@@ -1161,7 +1303,8 @@ section("tests", "Tests & checks", D.tests ? `${D.tests.cases.filter(c => c.stat
     root.append(zsec("Validation rules", "What the tests and the pipeline enforce.", [el("ul", { class: "prose" }, [
       "Every fold trains strictly before it tests; nothing is shuffled.",
       "No tuning fold reaches October; the holdout is scored once.",
-      "The model's feature list contains no target, no city names, no load ids, no dates and no market features.",
+      "The model's feature list contains no target, no city names, no load ids, no dates, no market features and no quote signal.",
+      "The quote-signal state is computed from inputs only (never the price), so it can be checked on November–December too.",
       "Cleaning never changes posted_rate; corrupted labels are removed from training only and always counted in the all-rows score.",
       "The rolling market mean only looks backward (kept for diagnostics).",
       "The target transform round-trips exactly to dollars.",
@@ -1178,10 +1321,10 @@ section("act", "Actionables", "How this goes to production at Spotter, what to w
       ["Ship", [
         "One feature function shared by training and serving, so the model sees the same columns live.",
         `Retrain weekly. Gate each release on the same forward holdout; ship only if it beats the live model.`,
-        CH === "blend" ? `Today: the blend (LightGBM ${Math.round(M.blend_weights.lgb * 100)}%), with the best single model as the fallback.` : `Today: ${NAMES[CH]} alone, with the blend kept as a challenger that must beat it on the next holdout.`,
+        CH === "blend" ? `Today: the blend (${mixTxt}), with the best single model as the fallback.` : `Today: ${NAMES[CH]} alone, with the blend kept as a challenger that must beat it on the next holdout.`,
       ]],
       ["Watch", [
-        "Input drift on distance, weight, equipment mix and the quote signal.",
+        "Input drift on distance, weight and equipment mix, plus the quote signal's daily state: if it comes back to life, test it again, forward.",
         "Realized monthly bias, with an alert at ±2%: that is how the market trap would show up live.",
         "The same data checks at ingest: sign-flipped weights, missing values, prices far outside their segment.",
       ]],
@@ -1196,7 +1339,7 @@ section("act", "Actionables", "How this goes to production at Spotter, what to w
     root.append(zsec("Plan", "", [g]));
     root.append(zsec("Limits, stated plainly", "", [el("ul", { class: "prose" }, [
       `No model predicts a typo: on all October rows the shipped model's MAE is ${fUsd(HO[CH].all_rows.MAE, 2)} against ${fUsd(blend.MAE, 2)} on clean rows. Catching bad prices at ingest is worth more than another model.`,
-      "The December chart rows lack market and quote data, so the chart shows the date effect with the quote signal held at its December median.",
+      "No feature carries the price level in Nov–Dec (the market index misleads, the quote signal is silent). The model carries forward the level of recent months; if the whole market moves in December, it shows up as bias, not as error the model can see.",
       "Two months of forecast from ten months of history: no full year to learn holiday seasonality from.",
     ].map(t => el("li", { text: t })))]));
   });

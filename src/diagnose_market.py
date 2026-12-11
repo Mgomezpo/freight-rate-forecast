@@ -15,7 +15,8 @@ def main():
     tr, _, _ = prepare()
     clean = ~tr.bad_label
     out = {}
-    for tag, feats in [("without_market", features.MODEL_FEATURES), ("with_market", features.FEATURES)]:
+    with_market = features.MODEL_FEATURES + sorted(features.MARKET)
+    for tag, feats in [("without_market", features.MODEL_FEATURES), ("with_market", with_market)]:
         res, oof = cv_model("lgb", tr, feats=feats, return_oof=True)
         m = oof.notna() & clean
         d = tr[m].assign(p=oof[m])

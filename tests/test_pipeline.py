@@ -45,11 +45,31 @@ def test_tuning_never_sees_october_holdout():
     assert max(pd.Timestamp(f[3]) for f in TUNE_FOLDS) < pd.Timestamp("2025-10-01")
 
 
-def test_model_features_have_no_target_names_or_market():
+def test_model_features_have_no_target_names_market_or_quote():
     feats = set(features.MODEL_FEATURES)
     assert "posted_rate" not in feats
     assert not feats & {"pickup", "delivery", "load_id", "date"}
     assert not feats & features.MARKET
+    assert not feats & features.QUOTE
+
+
+def test_quote_regime_reads_inputs_only_and_finds_the_three_regimes():
+    rng = np.random.default_rng(0)
+    rows = []
+    for day, slope in [("2025-01-01", -0.29), ("2025-01-02", 0.29), ("2025-01-03", 0.0)]:
+        dist = rng.uniform(100, 3000, 300)
+        rows.append(pd.DataFrame({"date": pd.Timestamp(day), "distance": dist, "equipment": "Dry Van",
+                                  "quote_signal": 2 + slope * np.log(dist / 800) + rng.normal(0, .1, 300)}))
+    df = pd.concat(rows, ignore_index=True)
+    out = features.quote_regime_by_day(df)  # no posted_rate column: it cannot use the target
+    assert out.regime.tolist() == ["falling", "rising", "dead"]
+
+
+def test_recency_weights_halve_every_half_life():
+    d = pd.Series(pd.to_datetime(["2025-10-31", "2025-10-01", "2025-09-01"]))
+    w = models.recency_weights(d, "2025-10-31", 30)
+    np.testing.assert_allclose(w, [1, 0.5, 0.5 ** (60 / 30)])
+    assert models.recency_weights(d, "2025-10-31", 0) is None
 
 
 def test_market_calendar_is_causal_for_rolling_mean():

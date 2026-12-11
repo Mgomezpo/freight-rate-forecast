@@ -29,7 +29,26 @@ CATEGORICAL = ["equipment_code"]
 # Market features are built (for the report and diagnostics) but NOT used by the model: forward-in-time CV
 # showed they bias predictions by about -3.5% once the market index drifts (see experiments/LOG.md, finding 4).
 MARKET = {"market_index", "mi_day", "mi_day_dev", "mi_7d", "market_index_missing"}
-MODEL_FEATURES = [f for f in FEATURES if f not in MARKET]
+# quote_signal is kept out too. Its meaning switches by month: in some months it rises with the price, in others
+# it falls, and in August, November and December it carries no price information at all (see src/diagnose_quote.py
+# and experiments/LOG.md, finding 8). Nov-Dec, the months we forecast, are in that dead regime.
+QUOTE = {"quote_signal"}
+MODEL_FEATURES = [f for f in FEATURES if f not in MARKET | QUOTE]
+
+
+def quote_regime_by_day(df: pd.DataFrame) -> pd.DataFrame:
+    """Per day, the slope of quote_signal on log(distance) across that day's loads (equipment as intercepts),
+    and its correlation with nothing but inputs. Uses features only, never the target, so it can be computed on
+    validation days too. Slope near -0.29 or +0.29: the signal is live (with opposite signs); near 0: dead."""
+    rows = []
+    for d, g in df.dropna(subset=["quote_signal"]).groupby("date"):
+        X = np.c_[np.ones(len(g)), np.log(g.distance), g.equipment.eq("Flatbed"), g.equipment.eq("Reefer")].astype(float)
+        b, *_ = np.linalg.lstsq(X, g.quote_signal.values, rcond=None)
+        resid = g.quote_signal.values - X @ b
+        rows.append({"date": d, "slope": float(b[1]), "resid_sd": float(resid.std()), "n": len(g)})
+    out = pd.DataFrame(rows)
+    out["regime"] = np.where(out.slope > 0.15, "rising", np.where(out.slope < -0.15, "falling", "dead"))
+    return out
 
 
 def market_calendar(frames: list[pd.DataFrame]) -> pd.DataFrame:
@@ -48,7 +67,7 @@ def market_calendar(frames: list[pd.DataFrame]) -> pd.DataFrame:
     return cal
 
 
-def build(df: pd.DataFrame, calendar: pd.DataFrame, quote_fill: float | None = None) -> pd.DataFrame:
+def build(df: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     if "market_index" not in out:
         out["market_index"] = np.nan
@@ -71,8 +90,6 @@ def build(df: pd.DataFrame, calendar: pd.DataFrame, quote_fill: float | None = N
     out = out.join(calendar, on="date")
     out["market_index"] = out["market_index"].fillna(out["mi_day"])
     out["mi_day_dev"] = out["market_index"] - out["mi_day"]
-    if quote_fill is not None:
-        out["quote_signal"] = out["quote_signal"].fillna(quote_fill)
 
     out["dow"] = out["date"].dt.dayofweek
     out["is_weekend"] = (out["dow"] >= 5).astype(int)

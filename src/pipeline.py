@@ -19,7 +19,6 @@ def prepare():
     va = data.clean_inputs(data.load("validation.csv"))
     dec = data.load("december_chart_inputs.csv")
     cal = features.market_calendar([tr, va])
-    quote_fill = float(va.loc[va.date.dt.month == 12, "quote_signal"].median())
     # December chart rows ship with city names only; coordinates are constant per city across files.
     coords = pd.concat([f[[f"{s}", f"{s}_lat", f"{s}_lon"]].set_axis(["city", "lat", "lon"], axis=1)
                         for f in (tr, va) for s in ("pickup", "delivery")]).drop_duplicates("city").set_index("city")
@@ -28,7 +27,7 @@ def prepare():
         dec[f"{s}_lon"] = dec[s].map(coords["lon"])
     tr = features.build(tr, cal)
     va = features.build(va, cal)
-    dec = features.build(dec, cal, quote_fill=quote_fill)
+    dec = features.build(dec, cal)  # no quote_signal in these rows, and the model does not use it
     tr["bad_label"] = data.flag_bad_labels(tr)
     return tr, va, dec
 

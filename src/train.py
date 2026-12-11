@@ -5,6 +5,7 @@
 3. Scores every model + the blend ONCE on the October holdout (trained Jan-Sep), which tuning never saw.
 4. Retrains on all clean Jan-Oct loads and predicts validation.csv and the December chart rows.
 5. Adds a P10-P90 band from LightGBM quantile models, with its coverage checked on the holdout.
+Also: day-block bootstrap intervals, R² on log $/mile, and a two-months-ahead check (the December gap).
 """
 from __future__ import annotations
 
@@ -36,14 +37,18 @@ def load_params():
 
 
 def fit_fixed(name, df, params, rounds):
-    p = dict(params) | {ROUNDS_KEY[name]: int(rounds)}
-    return models.FITTERS[name](df[FEATS].astype(float), models.target(df), None, None, p)
+    p, half_life = models.split_params(params)
+    p[ROUNDS_KEY[name]] = int(rounds)
+    w = models.recency_weights(df.date, df.date.max(), half_life)
+    return models.FITTERS[name](df[FEATS].astype(float), models.target(df), None, None, p, weight=w)
 
 
 def fit_es(name, df, params):
     cut = df.date.max() - np.timedelta64(30, "D")
     a, b = df[df.date <= cut], df[df.date > cut]
-    return models.FITTERS[name](a[FEATS].astype(float), models.target(a), b[FEATS].astype(float), models.target(b), params)
+    p, half_life = models.split_params(params)
+    return models.FITTERS[name](a[FEATS].astype(float), models.target(a), b[FEATS].astype(float), models.target(b), p,
+                                weight=models.recency_weights(a.date, cut, half_life))
 
 
 def blend_weights(oof: pd.DataFrame, y: np.ndarray, step=0.05):
@@ -58,6 +63,26 @@ def blend_weights(oof: pd.DataFrame, y: np.ndarray, step=0.05):
         if mae < best[0]:
             best = (mae, w)
     return dict(zip(oof.columns, best[1].round(3))), best[0]
+
+
+def r2_log_rpm(y_rate, p_rate, distance):
+    """R² on log(rate per mile): how much of the price *per mile* the model explains, with distance taken out.
+    Plain R² on dollars is ~0.99 even for the baseline, because distance alone spreads rates from $200 to $6,700."""
+    y, p = np.log(np.asarray(y_rate) / distance), np.log(np.asarray(p_rate) / distance)
+    return float(1 - np.sum((y - p) ** 2) / np.sum((y - y.mean()) ** 2))
+
+
+def day_bootstrap(te, pred, base, reps=2000, seed=0):
+    """95% intervals for MAE and for the gain over the baseline, resampling whole days (loads on the same day
+    share market conditions, so they are not independent)."""
+    rng = np.random.default_rng(seed)
+    d = pd.DataFrame({"day": te.date.values, "em": np.abs(pred - te.posted_rate.values), "eb": np.abs(base - te.posted_rate.values)})
+    g = d.groupby("day").agg(em=("em", "sum"), eb=("eb", "sum"), n=("em", "size"))
+    idx = rng.integers(0, len(g), size=(reps, len(g)))
+    em, eb, n = g.em.values[idx].sum(1), g.eb.values[idx].sum(1), g.n.values[idx].sum(1)
+    mae, gain = em / n, 1 - em / eb
+    ci = lambda x: [round(float(np.percentile(x, 2.5)), 3), round(float(np.percentile(x, 97.5)), 3)]
+    return {"MAE_ci95": ci(mae), "gain_vs_baseline_ci95": ci(gain * 100), "days": len(g), "reps": reps}
 
 
 def segment_errors(te, pred):
@@ -131,14 +156,33 @@ def main():
     report["chosen_model"] = chosen
     report["final_weights"] = final_w
     print("chosen model:", chosen)
+    report["holdout_october_extra"] = {
+        "R2_log_rpm": {k: round(r2_log_rpm(te_all.posted_rate[cmask], v[cmask], te_all.distance.values[cmask]), 3)
+                       for k, v in preds.items()},
+        "bootstrap": day_bootstrap(te, preds[chosen][cmask], preds["baseline"][cmask]),
+        "bias_pct": round(float(np.mean(np.log(preds[chosen][cmask] / te.posted_rate.values)) * 100), 2),
+    }
+    # December is two months past the last label. Same October, but trained only through August (September
+    # skipped), so the gap matches the December forecast.
+    fit2 = clean[clean.date <= "2025-08-31"]
+    single = best_single  # the blend is ~one model anyway; this check is about the time gap, not the mix
+    m2 = fit_fixed(single, fit2, cfg[single]["params"], cfg[single]["rounds"])
+    p2 = models.to_rate(m2.predict(te[FEATS].astype(float)), te.distance)
+    report["holdout_october_extra"]["two_months_ahead"] = {
+        "train": "2025-01-01 to 2025-08-31", "test": "2025-10-01 to 2025-10-31",
+        **{a: round(b, 3) for a, b in models.metrics(te.posted_rate, p2).items()},
+        "bias_pct": round(float(np.mean(np.log(p2 / te.posted_rate.values)) * 100), 2)}
+    print("october extra", report["holdout_october_extra"])
     segment_errors(te, preds[chosen][cmask]).to_csv(OUT / "holdout_segment_errors.csv", index=False)
     te_all[["load_id", "date", "pickup", "delivery", "distance", "equipment", "posted_rate", "bad_label"]].assign(
         **{f"pred_{k}": np.round(v, 2) for k, v in preds.items()}).to_csv(OUT / "holdout_predictions.csv", index=False)
 
     # quantile band, coverage on the holdout
-    qparams = {k: v for k, v in cfg["lgb"]["params"].items() if k != "objective"}
+    qparams, q_half_life = models.split_params({k: v for k, v in cfg["lgb"]["params"].items() if k != "objective"})
     def fit_q(df, alpha, rounds):
-        return models.fit_lgb(df[FEATS].astype(float), models.target(df), params=qparams | {"objective": "quantile", "alpha": alpha, "n_estimators": int(rounds)})
+        return models.fit_lgb(df[FEATS].astype(float), models.target(df),
+                              params=qparams | {"objective": "quantile", "alpha": alpha, "n_estimators": int(rounds)},
+                              weight=models.recency_weights(df.date, df.date.max(), q_half_life))
     q_rounds = max(300, int(cfg["lgb"]["rounds"] * 0.6))
     lo = models.to_rate(fit_q(fit, 0.1, q_rounds).predict(te[FEATS].astype(float)), te.distance)
     hi = models.to_rate(fit_q(fit, 0.9, q_rounds).predict(te[FEATS].astype(float)), te.distance)

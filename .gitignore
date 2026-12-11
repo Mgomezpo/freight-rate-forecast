@@ -17,3 +17,5 @@ report/fonts/fonts.css
 models/xgb.json
 models/cat.cbm
 outputs/pytest.xml
+archive/
+outputs/report-screens/

@@ -24,7 +24,14 @@ TUNE_FOLDS = [
 ]
 
 
+HALF_LIVES = [0, 120, 90, 60, 45, 30]  # days; 0 = all months weigh the same
+
+
 def space(trial, name):
+    return _space(trial, name) | {"half_life": trial.suggest_categorical("half_life", HALF_LIVES)}
+
+
+def _space(trial, name):
     if name == "lgb":
         return dict(
             objective=trial.suggest_categorical("objective", ["regression", "huber"]),
@@ -67,8 +74,10 @@ def score_fold(name, tr, params, fold, feats):
     te = tr[tr.date.between(c, d) & ~tr.bad_label]
     cut = fit.date.max() - np.timedelta64(30, "D")
     i_tr, i_es = fit[fit.date <= cut], fit[fit.date > cut]
+    params, half_life = models.split_params(params)
     m = models.FITTERS[name](i_tr[feats].astype(float), models.target(i_tr),
-                             i_es[feats].astype(float), models.target(i_es), params)
+                             i_es[feats].astype(float), models.target(i_es), params,
+                             weight=models.recency_weights(i_tr.date, cut, half_life))
     pred = models.to_rate(m.predict(te[feats].astype(float)), te.distance)
     return float(np.mean(np.abs(pred - te.posted_rate))), models.best_iter(m)
 
