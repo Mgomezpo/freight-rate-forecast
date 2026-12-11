@@ -1,15 +1,15 @@
 {
   "model": "cat",
-  "cv_clean_MAE": 79.67,
-  "rounds": 2089,
+  "cv_clean_MAE": 79.362,
+  "rounds": 2096,
   "params": {
-    "learning_rate": 0.026356941270827505,
+    "learning_rate": 0.026997824929331494,
     "depth": 10,
-    "l2_leaf_reg": 8.161470894325982,
-    "random_strength": 0.4389478036786377,
-    "bagging_temperature": 0.10549991597222275,
+    "l2_leaf_reg": 27.80063057443754,
+    "random_strength": 0.7045299332377337,
+    "bagging_temperature": 0.43261565892892906,
     "border_count": 128
   },
-  "n_trials": 32,
-  "n_complete": 21
+  "n_trials": 86,
+  "n_complete": 54
 }

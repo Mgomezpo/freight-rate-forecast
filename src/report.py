@@ -66,7 +66,7 @@ def collect():
         {"name": "LightGBM tuned", "mae": ho["lgb"]["clean"]["MAE"]},
         {"name": "XGBoost tuned", "mae": ho["xgb"]["clean"]["MAE"]},
         {"name": "CatBoost tuned", "mae": ho["cat"]["clean"]["MAE"]},
-        {"name": "Blend (final)", "mae": ho["blend"]["clean"]["MAE"]},
+        {"name": "Blend", "mae": ho["blend"]["clean"]["MAE"]},
     ]
     cv_ladder = [
         {"name": t, "mae": res[t]["clean_MAE"]} for t in
@@ -92,18 +92,20 @@ def collect():
 
     # October holdout: predicted vs actual (sample of clean rows + every corrupted row)
     hp = pd.read_csv(OUT / "holdout_predictions.csv")
+    chosen = metrics.get("chosen_model", "blend")
+    hp["pred_ship"] = hp[f"pred_{chosen}"]
     samp = pd.concat([hp[~hp.bad_label].sample(1400, random_state=7), hp[hp.bad_label]])
-    scatter = [{"a": round(r.posted_rate, 0), "p": round(r.pred_blend, 0), "d": round(r.distance), "e": r.equipment[0],
+    scatter = [{"a": round(r.posted_rate, 0), "p": round(r.pred_ship, 0), "d": round(r.distance), "e": r.equipment[0],
                 "l": f"{r.pickup} → {r.delivery}", "b": int(r.bad_label)} for r in samp.itertuples()]
     hp_c = hp[~hp.bad_label].copy()
-    hp_c["ape"] = (hp_c.pred_blend - hp_c.posted_rate).abs() / hp_c.posted_rate * 100
+    hp_c["ape"] = (hp_c.pred_ship - hp_c.posted_rate).abs() / hp_c.posted_rate * 100
     ape_hist, ape_edges = np.histogram(hp_c.ape.clip(upper=20), np.arange(0, 20.01, 0.5))
-    bias_by_day = (np.log(hp_c.pred_blend / hp_c.posted_rate) * 100).groupby(hp_c.date).mean().round(2)
+    bias_by_day = (np.log(hp_c.pred_ship / hp_c.posted_rate) * 100).groupby(hp_c.date).mean().round(2)
 
     return {
         "profile": profile(raw_tr, raw_va, tr), "folds": fold_scores(metrics, studies), "tests": tests_summary(),
         "experiments": [{"tag": x["tag"], "note": x.get("note", ""), "clean": x.get("clean_MAE"), "all": x.get("all_MAE"),
-                         "broken": bool(x.get("clean_MAE") and x["clean_MAE"] > 10_000)} for x in results],
+                         "broken": bool(x.get("clean_MAE") and x["clean_MAE"] > 500)} for x in results],
         "features": [{"name": f, "in_model": f not in features.MARKET} for f in features.FEATURES],
         "trials": trials, "scatter": scatter, "ape_hist": ape_hist.tolist(), "ape_edges": ape_edges.round(2).tolist(),
         "ape_median": round(float(hp_c.ape.median()), 2), "ape_p90": round(float(hp_c.ape.quantile(.9)), 2),

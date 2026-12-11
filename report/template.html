@@ -3,738 +3,1282 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The feature that knew too much: forecasting truckload rates two months ahead</title>
+<title>Pricing a truck before it moves · Freight rate forecast · Miguel Gómez</title>
+<meta name="description" content="Spotter ML Engineer take-home: forecasting truckload rates for November and December 2025, told as a story, then the full report.">
 <style>
 /*__FONTS__*/
 :root{
-  color-scheme: light;
-  --paper:#ffffff; --tint:#f7f7f5; --rule:#e4e4e1; --grid:#efefec;
-  --ink:#1a1a1a; --ink-2:#55585c; --ink-3:#66696d;
-  --blue:#257de0; --blue-ink:#1b63b8; --orange:#f47230; --aqua:#00a383; --muted:#b9bcc0; --band:rgba(37,125,224,.13);
-  --serif:'Source Serif 4',Georgia,'Times New Roman',serif;
-  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
-  --text:680px; --margin:250px; --gap:48px;
+  --paper:#efe9dc; --paper-2:#e6dcc4; --ink:#17130e; --ink-2:#4a4237; --muted:#5d5448;
+  --blue:#37BDF8; --red:#e23b2e; --orange:#f26a1b;
+  /* chart inks: validated on paper (lightness, chroma, CVD, contrast) */
+  --c-lgb:#1784c7; --c-xgb:#a63d8f; --c-cat:#d4580f; --c-bad:#c8321f;
+  --grid:rgba(23,19,14,.07); --rule:rgba(23,19,14,.18);
+  --f-display:"Fraunces",Georgia,"Times New Roman",serif;
+  --f-label:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-hand:"Caveat","Bradley Hand",cursive;
+  --pop:cubic-bezier(.34,1.7,.64,1);
+  --snap:cubic-bezier(.16,1,.3,1);
+  --skew:-1.4deg;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --pad:clamp(1.1rem,4vw,3.5rem);
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:24px}
-html,body{overflow-x:clip}
-body{margin:0;background:var(--paper);color:var(--ink);font:19px/1.68 var(--serif);
-  font-optical-sizing:auto;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
-::selection{background:rgba(37,125,224,.2)}
-a{color:inherit;text-decoration:underline;text-decoration-color:rgba(37,125,224,.55);text-underline-offset:3px;text-decoration-thickness:1px}
-a:hover{text-decoration-color:var(--blue)}
-:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:2px}
-html{scrollbar-color:#cfd0cc var(--paper)}
+html{background:var(--paper);color:var(--ink);-webkit-text-size-adjust:100%;scroll-behavior:auto}
+body{margin:0;font-family:var(--f-label);font-size:1rem;line-height:1.55;font-variant-numeric:tabular-nums}
+::selection{background:var(--blue);color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:2px}
+a{color:inherit;text-decoration-thickness:1.5px;text-underline-offset:.2em}
+html{scrollbar-color:var(--ink-2) var(--paper-2)}
+.grain{position:fixed;inset:-50%;pointer-events:none;z-index:60;background-image:var(--grain);opacity:.09;mix-blend-mode:multiply;animation:grain 1s steps(3) infinite}
+@keyframes grain{0%{transform:translate(0,0)}33%{transform:translate(-4%,3%)}66%{transform:translate(3%,-2%)}100%{transform:translate(0,0)}}
+.meta{font-family:var(--f-label);font-weight:700;text-transform:uppercase;letter-spacing:.16em;font-size:.72rem;color:var(--ink-2)}
+.hand{font-family:var(--f-hand);font-weight:700;color:var(--ink);line-height:1.1}
+h1,h2,h3{font-family:var(--f-display);font-weight:900;letter-spacing:-.03em;line-height:.98;margin:0;text-wrap:balance}
+em.thin{font-style:normal;font-weight:300}
+.skip{position:absolute;left:-999px;top:0;background:var(--ink);color:var(--paper);padding:.6rem 1rem;z-index:100}
+.skip:focus{left:1rem;top:1rem}
 
-/* ---------- grid: [text][margin] centred, TOC in the left gutter ---------- */
-.page{display:grid;grid-template-columns:1fr min(var(--text),100% - 40px) 1fr;column-gap:0;padding-bottom:120px}
-.page > *{grid-column:2}
-.wide{grid-column:1 / -1;width:min(1000px,100% - 40px);justify-self:center}
-@media (min-width:1220px){
-  .page{grid-template-columns:1fr var(--text) var(--gap) var(--margin) 1fr}
-  .page > *{grid-column:2}
-  .wide{grid-column:2 / 5;width:auto;justify-self:stretch}
-  .note{grid-column:4;grid-row:span 2;align-self:start;margin-top:6px !important}
+/* ---------- marker box: the one blue eye-magnet per beat ---------- */
+mark{color:inherit;font-style:italic;padding:0 .1em;margin:0 -.1em;background:linear-gradient(176deg,transparent 6%,var(--blue) 7%,var(--blue) 94%,transparent 95%) no-repeat 0 50%/0% 100%;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-size .42s steps(6) .18s}
+.ch.on mark,.static mark,.zrow:hover mark,.zrow:focus-visible mark,.mk-on mark{background-size:100% 100%}
+
+/* ---------- the story: pinned stage ---------- */
+.track{position:relative;height:calc(var(--n) * 150svh)}
+.stage{position:sticky;top:0;height:100svh;overflow:hidden;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:64px 64px}
+.ch{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(1rem,3vw,3rem);align-items:center;
+  padding:calc(var(--pad) + 2.2rem) var(--pad) calc(var(--pad) + 2.6rem);visibility:hidden}
+.ch.on{visibility:visible}
+.ch.on.wipe{animation:chIn .42s steps(6) both}
+.ch.out{visibility:visible;animation:chOut .3s steps(4) both}
+@keyframes chIn{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes chOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-5%)}}
+.say{position:relative;z-index:2;max-width:36rem}
+.say .meta{display:block;margin-bottom:1rem}
+.byline{font-size:1rem;color:var(--ink-2);margin:.6rem 0 0}
+.say h1{font-size:clamp(2.2rem,4.5vw,4.8rem)}
+.ch[data-i="0"]{grid-template-columns:minmax(0,6fr) minmax(0,6fr)}
+.ch[data-i="0"] .say{max-width:40rem}
+.say h2{font-size:clamp(2.1rem,4.6vw,4.6rem)}
+.one{font-family:var(--f-display);font-weight:300;font-size:clamp(1.15rem,1.7vw,1.6rem);line-height:1.25;margin:1.1rem 0 0;max-width:30ch}
+.one b{font-weight:900}
+.viz{position:relative;z-index:1;width:100%;height:100%;display:grid;place-items:center;min-height:0}
+.viz > .layer{grid-area:1/1;width:100%;display:grid;place-items:center;transition:opacity .3s steps(4)}
+.viz > .layer > *{width:100%}
+.viz svg{width:100%;height:auto;max-height:68svh;overflow:visible}
+.viz .layer.off{opacity:0;pointer-events:none}
+.camera{transform:scale(var(--push,1));transform-origin:50% 55%;will-change:transform}
+.bignum{position:absolute;right:var(--pad);top:calc(var(--pad) + 1.6rem);font-family:var(--f-display);font-weight:900;font-size:clamp(3rem,9vw,8rem);line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--rule);z-index:0;pointer-events:none}
+.chapnav{position:absolute;left:var(--pad);right:var(--pad);bottom:calc(var(--pad) * .55);display:flex;gap:.25rem;z-index:5;align-items:flex-end}
+.chapnav button{all:unset;cursor:pointer;flex:1;min-width:0;padding:.55rem 0 0;border-top:3px solid var(--rule);font:700 .62rem/1.2 var(--f-label);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chapnav button[aria-current="step"]{border-top-color:var(--ink);color:var(--ink)}
+.chapnav button.done{border-top-color:var(--ink-2)}
+.chapnav button:hover{color:var(--ink)}
+.chapnav button:focus-visible{outline-offset:2px}
+.topbar{position:absolute;left:var(--pad);right:var(--pad);top:calc(var(--pad) * .55);display:flex;justify-content:space-between;gap:1rem;z-index:5}
+.topbar a{font:700 .68rem/1 var(--f-label);letter-spacing:.14em;text-transform:uppercase;text-decoration:none;border-bottom:2px solid var(--ink);padding-bottom:.25rem}
+.cue{margin-top:2rem;display:flex;align-items:center;gap:.6rem;font-size:1.5rem}
+.cue svg{width:28px;height:38px;animation:cue 1.2s steps(4) infinite}
+@keyframes cue{50%{transform:translateY(6px)}}
+
+/* beats: elements appear on stepped, snappy timing */
+.beat{transition:opacity .28s steps(3),transform .42s var(--pop)}
+.beat:not(.in){opacity:0;transform:translateY(14px) rotate(-.6deg)}
+svg .beat:not(.in){transform:none}
+.beat .grow{transform-box:fill-box;transform-origin:50% 100%;transition:transform .5s var(--pop) var(--d,0s)}
+.beat .grow.h{transform-origin:0 50%}
+.beat:not(.in) .grow{transform:scaleY(0)}
+.beat:not(.in) .grow.h{transform:scaleX(0)}
+.beat .draw{stroke-dasharray:1;transition:stroke-dashoffset .9s steps(14) var(--d,0s)}
+.beat:not(.in) .draw{stroke-dashoffset:1}
+.beat .pop{transform-box:fill-box;transform-origin:center;transition:transform .36s var(--pop) var(--d,0s),opacity .2s steps(2) var(--d,0s)}
+.beat:not(.in) .pop{transform:scale(0);opacity:0}
+.beat .drop{transform-box:fill-box;transition:transform .5s steps(5),opacity .5s steps(5)}
+.dropper.in .drop{transform:translateY(120px) rotate(14deg);opacity:0}
+.beat.dropper:not(.in){opacity:1;transform:none}
+.beat.in .dropper:not(.in) .grow{transform:none}
+.still *,.still *::before{transition:none!important;animation:none!important}
+.static .beat,.static .beat *{opacity:1!important;transform:none!important;stroke-dashoffset:0!important;transition:none!important}
+.static .dropper .drop{opacity:.25!important}
+
+.counter{font-family:var(--f-display);font-weight:900;letter-spacing:-.03em;line-height:.9}
+.facts{display:flex;flex-wrap:wrap;gap:1rem 2rem;margin-top:1.4rem}
+.fact .counter{font-size:clamp(2rem,3.6vw,3.4rem);display:block}
+.fact .meta{margin:.35rem 0 0;font-size:.6875rem}
+.stamp{font:900 italic 1rem/1 var(--f-display)}
+
+/* svg text */
+svg text{font-family:var(--f-label);fill:var(--ink-2);font-size:12px}
+svg .lbl{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+svg .val{fill:var(--ink);font-weight:700}
+svg .hnd{font-family:var(--f-hand);font-weight:700;fill:var(--ink);font-size:20px}
+svg .big{font-family:var(--f-display);font-weight:900;fill:var(--ink)}
+svg .axis{stroke:var(--rule);stroke-width:1}
+svg .gridl{stroke:var(--grid);stroke-width:1}
+svg .hit{fill:transparent;cursor:crosshair}
+svg [data-tip]{cursor:crosshair}
+svg rect.bar:hover,svg rect.bar:focus{filter:brightness(1.12);outline:none}
+
+/* ---------- full report ---------- */
+.report{position:relative;padding:clamp(4rem,10vw,8rem) var(--pad) 3rem;background:var(--paper);border-top:3px solid var(--ink)}
+.report-head{max-width:70rem;margin:0 auto clamp(2rem,5vw,4rem)}
+.report-head h2{font-size:clamp(2.6rem,6vw,5.4rem)}
+.report-head p{font-family:var(--f-display);font-weight:300;font-size:clamp(1.15rem,1.6vw,1.45rem);max-width:46ch;margin:1rem 0 0;line-height:1.3}
+.zlist{max-width:70rem;margin:0 auto;list-style:none;padding:0;border-top:2px solid var(--ink)}
+.zlist li{border-bottom:2px solid var(--ink)}
+.zrow{all:unset;box-sizing:border-box;cursor:zoom-in;width:100%;display:grid;grid-template-columns:4.2rem minmax(0,1fr) minmax(0,18rem) 2.5rem;gap:1.5rem;align-items:center;padding:1.6rem 0;position:relative}
+.zrow .n{font:900 2.2rem/1 var(--f-display);color:transparent;-webkit-text-stroke:1.4px var(--ink-2)}
+.zrow h3{font-size:clamp(1.8rem,3.4vw,3rem);margin:0}
+.zrow p{margin:.5rem 0 0;max-width:52ch;color:var(--ink-2);font-size:1rem}
+.zrow .prev{background:var(--paper-2);border:1.5px solid var(--ink);padding:.6rem;transform:rotate(var(--tilt,.6deg));transition:transform .35s var(--pop)}
+.zlist li:nth-child(even) .zrow .prev{--tilt:-.8deg}
+.zrow .prev svg{width:100%;height:auto;display:block}
+.zrow:hover .prev,.zrow:focus-visible .prev{transform:rotate(0) scale(1.04)}
+.zrow .go{width:2.5rem;height:2.5rem;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;transition:background .2s steps(2)}
+.zrow:hover .go{background:var(--ink)} .zrow:hover .go path{stroke:var(--paper)}
+.zrow:focus-visible{outline:3px solid var(--ink);outline-offset:6px}
+
+.cta{padding:clamp(5rem,12vw,10rem) var(--pad);text-align:left;max-width:70rem;margin:0 auto}
+.cta h2{font-size:clamp(2.6rem,6.5vw,6rem)}
+.cta p{font-family:var(--f-display);font-weight:300;font-size:clamp(1.1rem,1.6vw,1.4rem);max-width:44ch;margin:1.2rem 0 2rem}
+.btn{display:inline-flex;align-items:center;gap:.7rem;background:var(--ink);color:var(--paper);text-decoration:none;font:700 .85rem/1 var(--f-label);letter-spacing:.14em;text-transform:uppercase;padding:1.15rem 1.6rem;border-radius:2px;transform:rotate(-.6deg);transition:transform .3s var(--pop)}
+.btn:hover{transform:rotate(0) scale(1.04)}
+.btn:focus-visible{outline-color:var(--blue)}
+.foot{max-width:70rem;margin:0 auto;padding:0 var(--pad) 3rem;color:var(--muted);font-size:.8rem;display:flex;flex-wrap:wrap;gap:.5rem 2rem}
+
+/* ---------- zoom views ---------- */
+html.zoomed{overflow:hidden}
+.zoom{position:fixed;inset:0;z-index:40;background:var(--paper);overflow-y:auto;overscroll-behavior:contain;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:64px 64px}
+.zoom[hidden]{display:none}
+.zoom:focus{outline:none}
+.zbar{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.9rem var(--pad);background:var(--paper);border-bottom:2px solid var(--ink)}
+.zclose{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:.55rem;font:700 .72rem/1 var(--f-label);letter-spacing:.14em;text-transform:uppercase;padding:.6rem .8rem;border:2px solid var(--ink);border-radius:2px}
+.zclose:hover{background:var(--ink);color:var(--paper)} .zclose:hover path{stroke:var(--paper)}
+.zclose:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.zin{max-width:74rem;margin:0 auto;padding:clamp(2rem,5vw,4rem) var(--pad) 6rem}
+.zhead h2{font-size:clamp(2.6rem,6vw,5rem)}
+.zhead .lead{font-family:var(--f-display);font-weight:300;font-size:clamp(1.15rem,1.7vw,1.5rem);line-height:1.3;max-width:50ch;margin:1rem 0 0}
+.zsec{margin-top:clamp(3rem,6vw,4.5rem)}
+.zsec > h3{font-size:clamp(1.5rem,2.6vw,2.2rem);margin-bottom:.4rem}
+.zsec > .sub{color:var(--ink-2);max-width:68ch;margin:.3rem 0 1.2rem}
+.prose{max-width:68ch}
+.prose p{margin:.6rem 0}
+.prose li{margin:.25rem 0}
+.fig{margin:1.2rem 0 0;background:rgba(255,253,247,.35);border:1.5px solid var(--ink);padding:clamp(.8rem,2vw,1.4rem)}
+.fig figcaption{font-size:.85rem;color:var(--ink-2);margin-top:.6rem;max-width:72ch}
+.fig .chart{width:100%}
+.fig .chart svg{display:block;width:100%;height:auto;overflow:visible}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.2rem}
+.grid2 > .fig,.grid3 > .fig{margin-top:0}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;font-size:.82rem;color:var(--ink-2);margin:.2rem 0 .6rem}
+.legend span{display:inline-flex;align-items:center;gap:.4rem}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:1px}
+.legend i.ln{height:3px}
+.tbl-wrap{overflow-x:auto;margin-top:1rem;border-top:2px solid var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:right;padding:.5rem .7rem;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left;white-space:normal}
+thead th{font-weight:700;text-transform:uppercase;letter-spacing:.1em;font-size:.6875rem;color:var(--ink-2)}
+tr.win td{background:rgba(55,189,248,.22);font-weight:700}
+.pill{display:inline-block;font:700 .66rem/1 var(--f-label);letter-spacing:.12em;text-transform:uppercase;padding:.3rem .45rem;border:1.5px solid currentColor;border-radius:2px}
+.pill.ok{color:#1d6b3a}.pill.no{color:var(--c-bad)}.pill.sk{color:var(--muted)}
+.mcard{border:1.5px solid var(--ink);padding:1.1rem;background:rgba(255,253,247,.35)}
+.mcard h4{font:900 1.6rem/1 var(--f-display);letter-spacing:-.02em;margin:0 0 .2rem}
+.mcard .k{display:flex;justify-content:space-between;border-bottom:1px solid var(--rule);padding:.35rem 0;font-size:.86rem;gap:1rem}
+.mcard .k b{font-weight:700}
+.mcard dl{margin:.8rem 0 0}
+.mcard dt{font-weight:700;font-size:.82rem;margin-top:.55rem}
+.mcard dd{margin:.1rem 0 0;color:var(--ink-2);font-size:.82rem}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:.45rem;vertical-align:-1px}
+.callout{font-family:var(--f-hand);font-size:1.5rem;margin:.8rem 0 0;line-height:1.15}
+.glossary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.2rem 2rem;margin-top:1rem}
+.glossary dt{font-weight:700;margin-top:.8rem}
+.glossary dd{margin:.15rem 0 0;color:var(--ink-2);max-width:60ch}
+.pngfig img{width:100%;height:auto;display:block;mix-blend-mode:multiply}
+
+#tip{position:fixed;z-index:80;pointer-events:none;background:var(--ink);color:var(--paper);padding:.5rem .65rem;border-radius:2px;font:400 .78rem/1.35 var(--f-label);max-width:280px;opacity:0;transition:opacity .12s steps(2);transform:rotate(-.4deg)}
+#tip.on{opacity:1}
+#tip .tv{font-weight:700;font-size:.95rem}
+#tip .tr{display:flex;align-items:center;gap:.45rem}
+#tip .tr i{width:12px;height:3px;display:inline-block}
+#tip .tl{color:#d8cfbd}
+
+/* ---------- responsive ---------- */
+@media (max-width: 860px){
+  .ch{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);align-items:start;gap:.6rem;padding-top:calc(var(--pad) + 2.6rem)}
+  .viz svg{max-height:46svh}
+  .ch[data-i="0"]{grid-template-columns:1fr}
+  .say h1{font-size:2.3rem}
+  .topbar .long{display:none}
+  .bignum{display:none}
+  .one{margin-top:.6rem}
+  .facts{margin-top:.8rem;gap:.6rem 1.4rem}
+  .chapnav button{font-size:0;flex:1}
+  .chapnav button[aria-current="step"]{font-size:.6875rem;flex:5}
+  .zrow{grid-template-columns:minmax(0,1fr) 2.5rem;gap:1rem}
+  .zrow .n{display:none}
+  .zrow .prev{grid-column:1/-1;grid-row:2}
+  .grid2,.grid3,.glossary{grid-template-columns:1fr}
+  .cue{margin-top:1rem}
 }
+@media (max-width: 860px) and (max-height: 760px){ .say h2{font-size:1.9rem} .one{font-size:1.05rem} .fact .counter{font-size:1.7rem} .viz svg{max-height:40svh} }
 
-/* ---------- title block ---------- */
-.title{padding:96px 0 0}
-h1{font:600 clamp(34px,5vw,50px)/1.08 var(--serif);letter-spacing:-.022em;margin:0 0 18px;text-wrap:balance}
-.dek{font:400 22px/1.5 var(--serif);color:var(--ink-2);margin:0 0 40px;text-wrap:pretty}
-.byline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 24px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:16px 0;margin:0 0 48px;font:14px/1.5 var(--sans)}
-.byline dt{color:var(--ink-3);font-size:12.5px;margin-bottom:2px}
-.byline dd{margin:0}
+/* ---------- reduced motion & static (also print) ---------- */
+@media (prefers-reduced-motion: reduce){ .grain,.cue svg{animation:none} .ch.on,.ch.out{animation:none} }
+html.static .track{height:auto}
+html.static .stage{position:relative;height:auto;overflow:visible}
+html.static .ch{position:relative;inset:auto;visibility:visible;min-height:auto;padding:4rem var(--pad);border-bottom:2px solid var(--ink);animation:none;opacity:1;transform:none}
+html.static .chapnav,html.static .cue,html.static .bignum{display:none}
+html.static .viz > .layer{position:relative}
+html.static .viz{display:flex;flex-direction:column;gap:1.5rem}
+html.static .viz > .layer.off{opacity:1}
+html.static .camera{transform:none}
 
-/* ---------- text ---------- */
-p{margin:0 0 1.05em;text-wrap:pretty}
-h2{font:600 30px/1.2 var(--serif);letter-spacing:-.012em;margin:2.4em 0 .55em;text-wrap:balance}
-h2 .sn{font:500 17px var(--sans);color:var(--ink-3);margin-right:12px;vertical-align:4px}
-h3{font:600 15px/1.4 var(--sans);margin:1.8em 0 .5em;letter-spacing:.01em}
-.abstract{font-size:18px;line-height:1.65;border-left:none;margin-bottom:8px}
-.abstract strong{font-weight:600}
-ul,ol{padding-left:1.2em;margin:0 0 1.1em} li{margin:.3em 0}
-code{font:15px var(--mono);background:var(--tint);padding:1px 5px;border-radius:3px}
-.num{font-variant-numeric:tabular-nums}
-.k{font-weight:600}
-sup.fn a{font:600 12px var(--sans);text-decoration:none;color:var(--blue-ink);padding:0 1px}
-cite.ref a{font:13px var(--sans);text-decoration:none;color:var(--blue-ink)}
-.note{font:14px/1.55 var(--sans);color:var(--ink-2);margin:-.2em 0 1.2em;padding-left:12px;border-left:1px solid var(--rule)}
-@media (min-width:1220px){.note{padding-left:0;border-left:none}}
-.note b{color:var(--ink);font-weight:600}
-.pull{font:italic 400 24px/1.45 var(--serif);color:var(--ink);margin:1.4em 0;text-wrap:balance}
-
-/* ---------- TOC ---------- */
-nav.toc{display:none}
-@media (min-width:1500px){
-  nav.toc{display:block;position:fixed;top:120px;left:max(24px,calc(50% - var(--text)/2 - var(--gap) - 250px - 160px));width:190px;font:13px/1.45 var(--sans)}
-  nav.toc p{color:var(--ink-3);margin:0 0 10px;font-weight:500}
-  nav.toc a{display:block;text-decoration:none;color:var(--ink-3);padding:4px 0 4px 12px;border-left:1px solid var(--rule);transition:color .2s,border-color .2s}
-  nav.toc a.on{color:var(--ink);border-left-color:var(--ink)}
-}
-
-/* ---------- figures ---------- */
-figure{margin:2.2em 0 2.4em}
-.fighead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:10px}
-.figtitle{font:600 15px/1.4 var(--sans);margin:0}
-.figsub{font:13.5px/1.45 var(--sans);color:var(--ink-3);margin:2px 0 0}
-figcaption{font:14.5px/1.55 var(--sans);color:var(--ink-2);margin-top:12px;max-width:var(--text)}
-figcaption b{color:var(--ink);font-weight:600}
-.panel{position:relative}
-svg{display:block;width:100%;height:auto;overflow:visible;font-family:var(--sans)}
-svg text{fill:var(--ink-3);font-size:12px}
-svg .axis-title{fill:var(--ink-2);font-size:12px}
-svg .lbl{fill:var(--ink);font-size:12.5px;font-weight:500}
-.cols2{display:grid;grid-template-columns:1fr;gap:28px}
-@media (min-width:860px){.cols2{grid-template-columns:1fr 1fr}}
-.seg{display:inline-flex;border:1px solid var(--rule);border-radius:7px;padding:2px;background:var(--tint);font:13px var(--sans)}
-.seg button{all:unset;cursor:pointer;padding:5px 11px;border-radius:5px;color:var(--ink-2);transition:background .15s,color .15s}
-.seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
-.seg button:hover{color:var(--ink)}
-.seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-.keys{display:flex;flex-wrap:wrap;gap:6px 16px;font:13px var(--sans);color:var(--ink-2);margin:6px 0 4px}
-.keys span{display:inline-flex;align-items:center;gap:7px;cursor:default}
-.keys i{width:11px;height:11px;border-radius:3px;display:inline-block}
-.keys i.ring{background:transparent!important;border:1.5px solid var(--ink-3);border-radius:50%}
-.readout{font:13.5px/1.5 var(--sans);color:var(--ink-2);margin-top:6px;min-height:1.5em}
-.readout b{color:var(--ink);font-variant-numeric:tabular-nums}
-input[type=range]{width:220px;accent-color:var(--ink)}
-.slider{display:flex;align-items:center;gap:12px;font:13px var(--sans);color:var(--ink-2)}
-img.score{width:100%;border:1px solid var(--rule);border-radius:4px}
-
-/* timeline */
-.tl{font:12.5px var(--sans);color:var(--ink-2)}
-.tl .row{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:12px;margin:5px 0;cursor:default}
-.tl .track{display:grid;grid-template-columns:repeat(12,1fr);gap:2px}
-.tl .track span{height:22px;background:var(--grid);border-radius:2px;transition:opacity .2s}
-.tl .fit{background:var(--blue)!important;opacity:.85}
-.tl .es{background:var(--blue)!important;opacity:.35}
-.tl .test{background:var(--orange)!important}
-.tl .pred{background:var(--aqua)!important}
-.tl .months{display:grid;grid-template-columns:128px 1fr;gap:12px;color:var(--ink-3);font-size:11.5px}
-.tl .months > div:last-child{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;text-align:center}
-.tl.dim .row:not(.hot) .track span{opacity:.25}
-
-/* tables */
-table{border-collapse:collapse;width:100%;font:14px/1.45 var(--sans);margin:1.2em 0 .4em}
-caption{caption-side:top;text-align:left;font:600 15px var(--sans);padding-bottom:8px}
-caption span{font-weight:400;color:var(--ink-3)}
-th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-thead th{font-weight:500;color:var(--ink-3);border-bottom:1px solid var(--ink)}
-td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-tr.best td{font-weight:600}
-tbody tr:hover td{background:var(--tint)}
-
-/* tooltip, footnote popover */
-.tip{position:fixed;z-index:20;pointer-events:none;background:#1a1a1a;color:#fff;font:12.5px/1.5 var(--sans);padding:8px 10px;border-radius:5px;opacity:0;transition:opacity .1s;max-width:300px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
-.tip b{font-weight:600}
-.refs{font:14px/1.55 var(--sans);color:var(--ink-2)}
-.refs ol{padding-left:1.6em}
-.refs li{margin:.5em 0}
-hr{border:0;border-top:1px solid var(--rule);margin:3em 0}
-.appendix h2{font-size:24px}
-pre{font:13px/1.5 var(--mono);background:var(--tint);padding:14px 16px;border-radius:4px;overflow:auto}
-
-
-/* ---------- story deck ---------- */
-.deck{counter-reset:slide}
-.slide{min-height:100svh;display:grid;align-content:center;justify-items:start;padding:12vh max(24px,calc(50% - 520px));position:relative}
-.slide + .slide{border-top:1px solid var(--grid)}
-.slide .say{font:600 clamp(36px,6vw,76px)/1.04 var(--serif);letter-spacing:-.03em;max-width:15ch;margin:0;text-wrap:balance}
-.slide .say em{font-style:italic;font-weight:400;color:var(--blue)}
-.slide .so{font:400 clamp(18px,2vw,23px)/1.5 var(--serif);color:var(--ink-2);max-width:40ch;margin:22px 0 0;text-wrap:pretty}
-.slide .vis{width:100%;max-width:1040px;margin-top:40px}
-.slide .big{display:flex;flex-wrap:wrap;gap:20px 64px;margin-top:44px}
-.slide .big div{font:500 14px/1.4 var(--sans);color:var(--ink-3)}
-.slide .big b{display:block;font:600 clamp(44px,6vw,84px)/1 var(--serif);letter-spacing:-.035em;color:var(--ink);margin-bottom:8px;font-variant-numeric:tabular-nums}
-.slide .big b.hl{color:var(--blue)}
-.slide .big b s{color:var(--ink-3);text-decoration-thickness:3px;font-weight:400}
-.slide .step{position:absolute;top:28px;left:max(24px,calc(50% - 520px));font:500 13px var(--sans);color:var(--ink-3)}
-.slide.cover .say{max-width:17ch;font-size:clamp(44px,7.4vw,96px)}
-.cue{margin-top:56px;font:500 14px var(--sans);color:var(--ink-3);display:flex;align-items:center;gap:10px}
-.cue svg{width:16px;height:16px;animation:bob 2.2s cubic-bezier(.45,0,.55,1) infinite}
-@keyframes bob{50%{transform:translateY(5px)}}
-.reveal .say,.reveal .so,.reveal .vis,.reveal .big{opacity:0;transform:translateY(22px);filter:blur(4px);transition:opacity .6s cubic-bezier(.16,1,.3,1),transform .6s cubic-bezier(.16,1,.3,1),filter .5s cubic-bezier(.16,1,.3,1)}
-.reveal .so{transition-delay:.12s}.reveal .vis,.reveal .big{transition-delay:.24s}
-.reveal.in .say,.reveal.in .so,.reveal.in .vis,.reveal.in .big{opacity:1;transform:none;filter:none}
-.handoff{background:var(--ink);color:#fff;border-top:none!important}
-.handoff .say{color:#fff}.handoff .so{color:#c9cbcd}.handoff .cue{color:#c9cbcd}
-.handoff a.btn{margin-top:36px}
-a.btn{display:inline-flex;align-items:center;gap:10px;font:600 16px var(--sans);text-decoration:none;background:var(--blue-ink);color:#fff;padding:14px 22px;border-radius:8px;transition:transform .2s cubic-bezier(.16,1,.3,1),box-shadow .2s}
-a.btn:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.16)}
-a.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule)}
-a.btn.ghost:hover{box-shadow:0 6px 16px rgba(0,0,0,.08)}
-nav.toc{transition:opacity .3s}
-body.in-deck nav.toc{opacity:0;pointer-events:none}
-.cta{min-height:80svh;display:grid;align-content:center;justify-items:start;padding:12vh max(24px,calc(50% - 520px));border-top:1px solid var(--rule)}
-.cta .say{font:600 clamp(36px,5.6vw,68px)/1.05 var(--serif);letter-spacing:-.03em;max-width:16ch;margin:0;text-wrap:balance}
-.cta .so{font:400 21px/1.5 var(--serif);color:var(--ink-2);max-width:42ch;margin:20px 0 34px}
-.cta .row{display:flex;gap:12px;flex-wrap:wrap}
-@media (prefers-reduced-motion:reduce){.reveal .say,.reveal .so,.reveal .vis,.reveal .big{opacity:1;transform:none;filter:none}.cue svg{animation:none}}
-@media print{.deck,.cta{display:none!important}}
-
-@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @media print{
-  @page{margin:16mm 14mm}
-  body{font-size:11.5pt}
-  .title{padding-top:0}
-  nav.toc,.tip,.seg,.slider{display:none!important}
-  figure,table,.cols2{break-inside:avoid}
-  h2{break-after:avoid}
-  .page{grid-template-columns:1fr!important}
-  .page > *,.wide,.note{grid-column:1!important;width:auto!important}
-  a{text-decoration:none}
+  @page{size:A4;margin:14mm 12mm}
+  html{background:#fff}
+  body{font-size:10pt}
+  .grain,.chapnav,.topbar,.cue,.bignum,.zbar,.zrow .go,#tip,.skip{display:none!important}
+  .track{height:auto!important}
+  .stage{position:relative;height:auto;overflow:visible;background:none}
+  .ch{position:relative;inset:auto;visibility:visible!important;animation:none!important;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);padding:6mm 0;border-bottom:1.5px solid var(--ink);break-inside:avoid;min-height:0}
+  .ch[data-i="0"]{break-after:page;padding-top:40mm}
+  .viz{display:flex;flex-direction:column;gap:4mm}
+  .viz > .layer.off{opacity:1}
+  .viz svg{max-height:85mm}
+  .say h1{font-size:30pt}.say h2{font-size:22pt}.one{font-size:11.5pt}
+  .beat,.beat *{opacity:1!important;transform:none!important;stroke-dashoffset:0!important;transition:none!important}
+  .dropper .drop{opacity:.25!important}
+  mark{background-size:100% 100%!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .camera{transform:none!important}
+  .report{break-before:page;padding:0;border:0}
+  .zlist,.report-head p{display:none}
+  .zoom,.zoom[hidden]{display:block!important;position:static;overflow:visible;background:none;break-before:page}
+  .zin{padding:0}
+  .fig,.mcard,table,tr{break-inside:avoid}
+  .tbl-wrap{overflow:visible}
+  .grid3{grid-template-columns:repeat(3,minmax(0,1fr))!important}.grid2{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .zrow .prev{display:none}
+  table{font-size:7.5pt} th,td{padding:.28rem .4rem} thead th{font-size:6.5pt}
+  .zhead{break-after:avoid} .zsec > h3,.zsec > .sub{break-after:avoid}
+  .zsec{break-inside:auto}
+  .cta{break-before:page;padding:30mm 0}
+  .btn{color:var(--paper)!important}
 }
 </style>
 </head>
 <body>
-<div class="tip" id="tip" role="tooltip"></div>
+<a class="skip" href="#report">Skip the story, go to the full report</a>
+<div class="grain" aria-hidden="true"></div>
+<noscript><p style="padding:2rem;font-size:1.1rem">This report draws its charts with JavaScript. Please enable it, or open the PDF version.</p></noscript>
 
+<main>
+<section id="story" aria-label="The story, in eight chapters">
+ <div class="track" style="--n:8">
+  <div class="stage" id="stage">
+   <div class="topbar"><span class="meta">Spotter<span class="long"> · ML Engineer take-home</span></span><a href="#report">Full report</a></div>
+   <div class="bignum" aria-hidden="true" id="bignum">00</div>
 
-<section class="deck" aria-label="Summary in ten slides">
-  <div class="slide cover reveal"><span class="step">Freight-rate forecasting · ML Engineer assessment</span>
-    <p class="say">We had to price December <em>before it happened.</em></p>
-    <p class="so">Ten slides, one idea each. The full report follows.</p>
-    <div class="cue"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v11M3.5 8.5 8 13l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Scroll</div></div>
-  <div class="slide reveal"><span class="step">1 / 9 · The task</span>
-    <p class="say">Ten months of loads. Two months to forecast.</p>
-    <div class="big"><div><b data-k="n_train"></b>labeled loads, Jan–Oct</div><div><b>12,000</b>loads to price, Nov–Dec</div><div><b>0</b>peeks at the future</div></div></div>
-  <div class="slide reveal"><span class="step">2 / 9 · The data</span>
-    <p class="say">About 1 in 70 prices was a typo.</p>
-    <p class="so">Rates 3–4 times too high, or a third of what they should be. They leave training; they stay in every score.</p>
-    <div class="vis" id="v-hist"></div></div>
-  <div class="slide reveal"><span class="step">3 / 9 · The map</span>
-    <p class="say">12% of the loads go to cities the model never saw.</p>
-    <p class="so">So it never learns city names. It reads coordinates, direction and road miles, and a new city is just a new point on the map.</p></div>
-  <div class="slide reveal"><span class="step">4 / 9 · The trap</span>
-    <p class="say">The best-looking feature <em>lied about the future.</em></p>
-    <p class="so">The market index swings by a fifth. Rates barely move. A model that trusts it under-prices the next months by 3.5%.</p>
-    <div class="vis" id="v-trap"></div></div>
-  <div class="slide reveal"><span class="step">5 / 9 · The decision</span>
-    <p class="say">Turning it off made the model better.</p>
-    <div class="big"><div><b><s id="v-with"></s></b>error with it</div><div><b class="hl" id="v-without"></b>error without it</div><div><b id="v-cut"></b>less error</div></div></div>
-  <div class="slide reveal"><span class="step">6 / 9 · The search</span>
-    <p class="say">Three models. Hundreds of experiments. One blend.</p>
-    <p class="so">LightGBM, XGBoost and CatBoost, each tuned with Optuna on months that come after the training data. October stayed sealed until the end.</p>
-    <div class="big"><div><b id="v-trials"></b>tuning trials</div><div><b>3</b>forward folds</div><div><b>1</b>sealed holdout month</div></div></div>
-  <div class="slide reveal"><span class="step">7 / 9 · The result</span>
-    <p class="say">On a month it never saw, it misses by <em id="v-mae"></em>.</p>
-    <div class="big"><div><b class="hl" id="v-mape"></b>average error</div><div><b id="v-base"></b>less error than the pricing rule of thumb</div><div><b id="v-r2"></b>R²</div></div></div>
-  <div class="slide reveal"><span class="step">8 / 9 · December</span>
-    <p class="say">One lane, all of December: a steady price, with an honest range.</p>
-    <div class="vis" id="v-dec"></div></div>
-  <div class="slide handoff reveal"><span class="step" style="color:#9fa2a5">9 / 9</span>
-    <p class="say">Every number above is backed below.</p>
-    <p class="so">Validation design, data quality, tuning, ablations, error analysis, limitations and reproducibility. Interactive, in the order it was built.</p>
-    <a class="btn" href="#report">Read the full report <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v11M3.5 8.5 8 13l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
-</section>
-
-<nav class="toc" aria-label="Contents">
-  <p>Contents</p>
-  <a href="#s1">1 The task</a>
-  <a href="#s2">2 The data</a>
-  <a href="#s3">3 Validation design</a>
-  <a href="#s4">4 The market-index trap</a>
-  <a href="#s5">5 Models and search</a>
-  <a href="#s6">6 Results</a>
-  <a href="#s7">7 Where it fails</a>
-  <a href="#s8">8 The December chart</a>
-  <a href="#s9">9 Limitations</a>
-  <a href="#s10">10 Deployment</a>
-  <a href="#appendix">Appendix</a>
-</nav>
-
-<article class="page" id="report">
-<header class="title">
-  <h1>The feature that knew too much</h1>
-  <p class="dek">Forecasting truckload rates two months ahead, and why the strongest signal in the data had to be left out.</p>
-  <dl class="byline">
-    <div><dt>Author</dt><dd>Miguel Gómez</dd></div>
-    <div><dt>Prepared for</dt><dd>Spotter · ML Engineer assessment</dd></div>
-    <div><dt>Date</dt><dd>December 2026</dd></div>
-    <div><dt>Code</dt><dd>GitHub repository (README)</dd></div>
-  </dl>
-</header>
-
-<p class="abstract"><strong>Abstract.</strong> <span id="abs"></span></p>
-
-<h2 id="s1"><span class="sn">1</span>The task</h2>
-<p>A carrier or broker quoting a load needs a price before the market reveals it. The labeled data covers <span class="k" data-k="n_train"></span> loads moved between January and October 2025. The loads to price run from November to December 2025. Each one has a lane (origin, destination and their coordinates), a distance, an equipment type, a weight, a date, and two market fields: <code>market_index</code> and <code>quote_signal</code>.</p>
-<p>That framing decides everything that follows. The job is not to describe the past. It is to be right about months the model has never seen. A method that scores well on a random sample of the same months is answering a different question. <a href="#s3">Section 3</a> builds the validation around that difference, and <a href="#s4">Section 4</a> shows what it catches.</p>
-<aside class="note"><b>Target.</b> The model predicts the logarithm of rate per mile and converts back to dollars. $/mile is the unit a pricing desk reasons in, and the log treats a 5% miss on a $300 load and on a $5,000 load the same way.</aside>
-
-<h2 id="s2"><span class="sn">2</span>The data</h2>
-<p>Price per mile falls steeply with distance and splits cleanly by equipment (<a href="#f1">Figure 1</a>). Short hauls carry the fixed cost of loading and the empty miles on both ends. Refrigerated trailers cost the most at every distance, flatbeds sit in the middle, dry vans are cheapest. Day of week moves rates by about 2%, peaking midweek.</p>
-
-<figure id="f1" class="wide">
-  <div class="fighead">
-    <div><p class="figtitle">Figure 1. Rate per mile by distance and equipment</p><p class="figsub">Median $/mile on clean training loads. Hover a point or a legend entry.</p></div>
-  </div>
-  <div class="keys" id="k1"></div>
-  <div class="panel" id="c1"></div>
-  <figcaption>The curve is steep below 500 miles and nearly flat beyond 1,500. Per-mile pricing is not linear in distance, which is part of why tree ensembles beat a lookup table here.</figcaption>
-</figure>
-
-<h3>Data quality</h3>
-<p>The data has scars, some planted and some typical of real freight feeds (<a href="#t1">Table 1</a>). The most consequential: about one rate in seventy is off by a multiple. Comparing each load's $/mile with the median for its equipment and distance band gives a tight bell around 1x, plus two separate clusters near 0.3x and 3–4x (<a href="#f2">Figure 2</a>). Those are entry or unit errors, not market moves.</p>
-
-<figure id="f2">
-  <div class="fighead">
-    <div><p class="figtitle">Figure 2. Each load's rate against its segment norm</p><p class="figsub">log₂ scale; 0 = exactly typical. Drag to move the cleaning cutoff.</p></div>
-  </div>
-  <div class="panel" id="c2"></div>
-  <div class="slider"><label for="cut">Cutoff</label><input id="cut" type="range" min="1" max="8" step="1" value="3"><span class="readout" id="r2"></span></div>
-  <figcaption>The chosen band, 0.55x to 1.8x, sits in the empty space between the bell and the error clusters, so the exact cutoff barely matters. Dropped rows are removed from <b>training only</b>; every score in this report also appears with them included.</figcaption>
-</figure>
-
-<table id="t1"><caption>Table 1. <span>Data-quality issues and their handling</span></caption>
-<thead><tr><th>Issue</th><th class="r">Rows</th><th>Handling</th></tr></thead><tbody></tbody></table>
-
-<h2 id="s3"><span class="sn">3</span>Validation design</h2>
-<p>Every evaluation here only looks forward in time (<a href="#f3">Figure 3</a>). Three expanding-window folds tune the models: each trains up to a month and is scored on the following two. Early stopping uses the last 30 days of each training window, never the scored months. October is held out from the whole search and scored once at the end. The final model is then refit on all clean data through October and predicts November and December.</p>
-<aside class="note"><b>Why not K-fold?</b> Loads in the same week share market conditions. Shuffling lets the model read the future from its neighbours and inflates the score, and the inflation is largest for exactly the features that drift (<a href="#s4">§4</a>).</aside>
-
-<figure id="f3">
-  <div class="fighead"><div><p class="figtitle">Figure 3. Forward-in-time evaluation</p><p class="figsub">Hover a row to isolate it.</p></div></div>
-  <div class="tl" id="tl"></div>
-  <div class="keys" style="margin-left:140px">
-    <span><i style="background:var(--blue);opacity:.85"></i>train</span>
-    <span><i style="background:var(--blue);opacity:.35"></i>early stopping</span>
-    <span><i style="background:var(--orange)"></i>scored</span>
-    <span><i style="background:var(--aqua)"></i>predicted</span>
-  </div>
-  <figcaption>Tuning never sees October, so the holdout score in <a href="#s6">§6</a> is an honest estimate of out-of-time error, not a number the search optimised.</figcaption>
-</figure>
-
-<p>One more property of the validation set shapes the model. <span class="k" data-k="new_city_pct"></span> of its loads touch a city that never appears in training, and <span class="k" data-k="unseen_lane_pct"></span> run on a lane never seen before. So city names are not features. Geography enters as coordinates, latitude and longitude deltas, compass bearing, straight-line miles and circuity (road miles over straight-line miles). To the model, a new city is a new point on a map it already understands.</p>
-
-<h2 id="s4"><span class="sn">4</span>The market-index trap</h2>
-<p>Inside the training months, <code>market_index</code> is the most persuasive feature in the file. Averaged by day, it tracks about 70% of the day-to-day swing in rates. A model trained on it fits the past beautifully.</p>
-<p class="pull">It is also wrong about the future.</p>
-<p>The index swings by a fifth from month to month; rates move by a few percent (<a href="#f4">Figure 4</a>, left). A model that learns "index down, price down" keeps cutting its prices as the index falls after July, while actual rates hold. Validated forward, it under-prices August through October by about 3.5%. Toggle the feature off and the bias disappears (<a href="#f4">Figure 4</a>, right).</p>
-
-<figure id="f4" class="wide">
-  <div class="fighead">
-    <div><p class="figtitle">Figure 4. Same months, two models</p><p class="figsub">Left: monthly averages indexed to January = 100. Right: average forecast bias per scored month.</p></div>
-    <div class="seg" role="group" aria-label="Model input"><button id="mkOn" aria-pressed="true">With market index</button><button id="mkOff" aria-pressed="false">Without (final)</button></div>
-  </div>
-  <div class="cols2">
-    <div><div class="keys" id="k4"></div><div class="panel" id="c4a"></div></div>
-    <div><div class="keys"><span id="k4b"></span></div><div class="panel" id="c4b"></div><div class="readout" id="r4"></div></div>
-  </div>
-  <figcaption>The two curves on the left share a January base, so their scales can be compared directly. Bias is the mean log error, shown as a percentage: below zero means the model priced too low. Also tried and rejected: a monotone constraint forcing price to rise with the index (<a href="#f6">Figure 6</a>).</figcaption>
-</figure>
-<p>The decision follows: no market-index features in the final model. It matters most exactly where we are asked to predict. In November and December the index sits near its lowest level of the year, the region where the trap does the most damage.</p>
-<aside class="note"><b>The lesson generalises.</b> A feature that drifts on a slower clock than the target looks predictive in-sample and becomes a liability out of time. Only forward validation exposes it.</aside>
-
-<h2 id="s5"><span class="sn">5</span>Models and search</h2>
-<p>Three gradient-boosting libraries fit the same features: LightGBM<cite class="ref"><a href="#r1">[1]</a></cite>, XGBoost<cite class="ref"><a href="#r2">[2]</a></cite> and CatBoost<cite class="ref"><a href="#r3">[3]</a></cite>. They grow trees differently (leaf-wise, depth-wise, symmetric), so their errors are only partly correlated. That makes a blend a cheap and reliable gain. Each was tuned separately with Optuna<cite class="ref"><a href="#r4">[4]</a></cite> (a multivariate TPE sampler with median pruning) on the forward folds of <a href="#s3">§3</a> (<a href="#f5">Figure 5</a>).</p>
-
-<figure id="f5" class="wide">
-  <div class="fighead">
-    <div><p class="figtitle">Figure 5. Hyperparameter search</p><p class="figsub">One dot per completed trial; the line is the best score so far. Tuning-fold MAE, dollars per load.</p></div>
-    <div class="seg" role="group" aria-label="Models shown" id="seg5"></div>
-  </div>
-  <div class="panel" id="c5"></div>
-  <div class="readout" id="r5"></div>
-  <figcaption>Tuning-fold error is higher than holdout error because the tuning folds include June and July, the most volatile months. Compare models within this figure, not against <a href="#t2">Table 2</a>.</figcaption>
-</figure>
-
-<p>Before tuning, each design choice was tested by changing one thing at a time (<a href="#f6">Figure 6</a>). Training on corrupted labels hurts. <code>quote_signal</code>, weak on its own, helps once combined with the other features. Market features hurt the most of all.</p>
-<figure id="f6">
-  <div class="fighead"><div><p class="figtitle">Figure 6. Ablations</p><p class="figsub">LightGBM, forward CV (Jul–Oct scored), clean MAE in dollars</p></div></div>
-  <div class="panel" id="c6"></div>
-</figure>
-<p>The blend weights are fit on out-of-fold predictions from the tuning folds, by a coarse grid over the simplex. A finer optimiser would overfit three weights to a few thousand rows.</p>
-
-<h2 id="s6"><span class="sn">6</span>Results</h2>
-<p>On the October holdout, which the search never saw, the blend misses the posted rate by <span class="k" data-k="blend_mae"></span> on average (<span class="k" data-k="blend_mape"></span>). That is <span class="k" data-k="vs_base"></span> less error than the rule-of-thumb baseline, median $/mile by equipment and distance band (<a href="#t2">Table 2</a>).</p>
-
-<table id="t2"><caption>Table 2. <span>October holdout (trained Jan–Sep). "Clean" excludes corrupted labels; the last column keeps them.</span></caption>
-<thead><tr><th>Model</th><th class="r">MAE $</th><th class="r">RMSE $</th><th class="r">MAPE</th><th class="r">R²</th><th class="r">MAE $, all rows</th></tr></thead><tbody></tbody></table>
-<p id="weights" style="font:14px/1.55 var(--sans);color:var(--ink-2)"></p>
-
-<figure id="f7" class="wide">
-  <div class="fighead">
-    <div><p class="figtitle">Figure 7. Predicted against posted rate, October holdout</p><p class="figsub">Log–log; the diagonal is a perfect prediction. Hover a load for its lane.</p></div>
-    <div class="seg" role="group" aria-label="Corrupted labels"><button id="badOff" aria-pressed="true">Clean loads</button><button id="badOn" aria-pressed="false">Show corrupted labels</button></div>
-  </div>
-  <div class="keys" id="k7"></div>
-  <div class="panel" id="c7"></div>
-  <figcaption>The cloud hugs the diagonal from $150 to $10,000 loads. With corrupted labels shown, they sit far off the line in two bands, 3–4x above and 0.3x below: no model trained on real prices could or should predict them. They are why the all-rows RMSE in <a href="#t2">Table 2</a> is several times the clean one.</figcaption>
-</figure>
-
-<h2 id="s7"><span class="sn">7</span>Where it fails</h2>
-<p>Half of all predictions land within <span class="k" data-k="ape_median"></span> of the posted rate, and nine in ten within <span class="k" data-k="ape_p90"></span> (<a href="#f8">Figure 8</a>). The misses concentrate in two places. Short hauls are hardest in percentage terms: a $40 miss on a $300 load is 13%. The longest lanes carry the largest misses in dollars.</p>
-<figure id="f8" class="wide">
-  <div class="cols2">
-    <div>
-      <p class="figtitle">Figure 8a. Distribution of absolute % error</p><p class="figsub">October holdout, clean loads</p>
-      <div class="panel" id="c8a"></div>
+   <!-- 0 cover -->
+   <article class="ch" data-i="0" data-name="Cover">
+    <div class="say">
+     <h1>What will one truck from <span data-k="pickup"></span> to <span data-k="delivery"></span> cost <mark>in&nbsp;December?</mark></h1>
+     <p class="one beat" data-at=".25">And 12,000 more loads like it, <b>before they move.</b></p>
+     <p class="byline beat" data-at=".3">A freight rate forecast by Miguel Gómez.</p>
+     <div class="cue hand beat" data-at=".45" aria-hidden="true">
+      <svg viewBox="0 0 28 38" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M14 3 C 12 14, 16 22, 14 33 M5 25 C 9 28, 12 31, 14 34 C 17 30, 20 27, 24 24"/></svg>
+      Scroll. The page stays, the story moves.
+     </div>
     </div>
-    <div>
-      <div class="fighead" style="margin-bottom:4px"><div><p class="figtitle">Figure 8b. Error by segment</p><p class="figsub">Mean absolute % error</p></div>
-        <div class="seg" role="group" aria-label="Segment"><button id="sgD" aria-pressed="true">Distance</button><button id="sgE" aria-pressed="false">Equipment</button></div></div>
-      <div class="panel" id="c8b"></div>
+    <div class="viz"><div class="layer camera"><div id="v-cover" class="beat" data-at="0"></div></div></div>
+   </article>
+
+   <!-- 1 the problem -->
+   <article class="ch" data-i="1" data-name="The problem">
+    <div class="say">
+     <h2>Ten months of prices. <mark>Two&nbsp;to&nbsp;guess.</mark></h2>
+     <div class="facts">
+      <div class="fact beat" data-at=".08"><span class="counter" data-count="n_train" data-fmt="int"></span><span class="meta">loads with a price · Jan–Oct</span></div>
+      <div class="fact beat" data-at=".4"><span class="counter" data-count="n_val" data-fmt="int"></span><span class="meta">loads to price · Nov–Dec</span></div>
+     </div>
+     <p class="one beat" data-at=".65">So it is a forecast. <b>Any check that peeks at the future lies.</b></p>
     </div>
+    <div class="viz"><div class="layer camera" id="v-problem"></div></div>
+   </article>
+
+   <!-- 2 the plan -->
+   <article class="ch" data-i="2" data-name="The plan">
+    <div class="say">
+     <h2>Only look <mark>forward.</mark></h2>
+     <p class="one beat" data-at=".05">Tune on three windows that always predict <b>later</b> months.</p>
+     <p class="one beat" data-at=".4">Keep October <b>sealed</b>. Score it once, at the end.</p>
+     <p class="one beat" data-at=".7">Then retrain on all ten months and <b>forecast.</b></p>
+    </div>
+    <div class="viz"><div class="layer camera" id="v-plan"></div></div>
+   </article>
+
+   <!-- 3 the data -->
+   <article class="ch" data-i="3" data-name="The data">
+    <div class="say">
+     <h2>Three trailers. <mark>One&nbsp;curve.</mark></h2>
+     <p class="one beat" data-at=".1">Short hauls cost more per mile. <b>Fixed costs don't shrink</b> with distance.</p>
+     <div class="facts">
+      <div class="fact beat" data-at=".4"><span class="counter" data-count="cities_tr" data-fmt="int"></span><span class="meta">cities</span></div>
+      <div class="fact beat" data-at=".5"><span class="counter" data-count="lanes_tr" data-fmt="int"></span><span class="meta">lanes</span></div>
+      <div class="fact beat" data-at=".6"><span class="counter" data-count="n_cols" data-fmt="int"></span><span class="meta">columns</span></div>
+     </div>
+    </div>
+    <div class="viz"><div class="layer camera" id="v-data"></div></div>
+   </article>
+
+   <!-- 4 pre-processing -->
+   <article class="ch" data-i="4" data-name="Pre-processing">
+    <div class="say">
+     <h2><span data-k="bad_pct"></span> of the prices are <mark>typos.</mark></h2>
+     <p class="one beat" data-at=".3"><b><span data-k="bad_n"></span> rows</b> dropped from training. Still counted in every score.</p>
+     <p class="one beat" data-at=".6"><b><span data-k="new_city_pct"></span>%</b> of Nov–Dec loads touch a city the data never saw. So: <b>no city names, only coordinates.</b></p>
+    </div>
+    <div class="viz">
+     <div class="layer camera" id="v-pre-a"></div>
+     <div class="layer camera off" id="v-pre-b"></div>
+    </div>
+   </article>
+
+   <!-- 5 the model -->
+   <article class="ch" data-i="5" data-name="The model">
+    <div class="say">
+     <h2>The obvious clue is a <mark>trap.</mark></h2>
+     <p class="one beat" data-at=".05">The market index swings far more than prices do.</p>
+     <p class="one beat" data-at=".35">Forward in time it costs <b>$<span data-k="trap_cost"></span> a load</b> and under-prices by <b><span data-k="trap_bias"></span>%</b>. Out it goes.</p>
+     <p class="one beat" data-at=".68" id="ship-line"></p>
+    </div>
+    <div class="viz">
+     <div class="layer camera" id="v-model-a"></div>
+     <div class="layer camera off" id="v-model-b"></div>
+    </div>
+   </article>
+
+   <!-- 6 results -->
+   <article class="ch" data-i="6" data-name="Results">
+    <div class="say">
+     <h2>Off by <mark>$<span data-k="mae"></span></mark> a load.</h2>
+     <p class="one beat" data-at=".05"><b><span data-k="vs_base"></span>% below</b> the pricing-desk baseline, on an October the model never saw.</p>
+     <div class="facts">
+      <div class="fact beat" data-at=".3"><span class="counter" data-count="mape" data-fmt="pct1"></span><span class="meta">typical miss (MAPE)</span></div>
+      <div class="fact beat" data-at=".38"><span class="counter" data-count="r2" data-fmt="r2"></span><span class="meta">R²</span></div>
+      <div class="fact beat" data-at=".46"><span class="counter" data-count="cov" data-fmt="pct1"></span><span class="meta">inside P10–P90</span></div>
+     </div>
+     <p class="one beat" data-at=".66">December, <span data-k="pickup"></span> → <span data-k="delivery"></span>: <b>$<span data-k="dec_lo"></span>–$<span data-k="dec_hi"></span></b> a load.</p>
+    </div>
+    <div class="viz">
+     <div class="layer camera" id="v-res-a"></div>
+     <div class="layer camera off" id="v-res-b"></div>
+    </div>
+   </article>
+
+   <!-- 7 actionables -->
+   <article class="ch" data-i="7" data-name="Actionables">
+    <div class="say">
+     <h2>What I'd do <mark>next</mark> at Spotter.</h2>
+     <p class="one beat" data-at=".25">Below: the full report. <b>Click any part to zoom in.</b></p>
+    </div>
+    <div class="viz"><div class="layer camera" id="v-act"></div></div>
+   </article>
+
+   <nav class="chapnav" id="chapnav" aria-label="Chapters"></nav>
   </div>
-  <figcaption>The next feature to build follows from 8b: recent price history on the same lane, lagged so it cannot leak, aimed at long lanes where a single carrier's quote moves the price.</figcaption>
-</figure>
-<p>What the model relies on is shown in <a href="#f9">Figure 9</a>. Distance and its log dominate, as the $/mile curve predicts. Next come equipment, geography and <code>quote_signal</code>. The calendar terms are small but real.</p>
-<figure id="f9">
-  <div class="fighead"><div><p class="figtitle">Figure 9. Feature importance</p><p class="figsub">Share of LightGBM split gain, top 12</p></div></div>
-  <div class="panel" id="c9"></div>
-  <figcaption>Gain importance measures what the trees used, not cause and effect; correlated features (distance and log distance) share credit.</figcaption>
-</figure>
-
-<h2 id="s8"><span class="sn">8</span>The December chart</h2>
-<p>The fixed chart prices one load across December 2025: Lexington to Fort Wayne, 360 miles, dry van, 32,000 lb, with only the date changing. These rows arrive without market fields or coordinates. Coordinates are filled from the city table (constant per city across all files), and <code>quote_signal</code> is set to its December median, so the chart isolates the calendar effect.</p>
-<figure id="f10" class="wide">
-  <div class="fighead"><div><p class="figtitle">Figure 10. Predicted rate, December 2025, with an 80% range</p><p class="figsub">Blend prediction; band = P10 to P90 from quantile models. Hover a day.</p></div></div>
-  <div class="panel" id="c10"></div>
-  <figcaption id="cap10"></figcaption>
-</figure>
-<figure id="f11">
-  <p class="figtitle">Figure 11. The same predictions, as rendered by the provided <code>score.py</code></p>
-  <div id="png"></div>
-</figure>
-
-<h2 id="s9"><span class="sn">9</span>Limitations and threats to validity</h2>
-<ul>
-  <li><strong>One holdout month.</strong> October is a single draw. The folds give three more forward estimates, but the true November–December error could differ, especially around Thanksgiving and Christmas, which the training data has no examples of.</li>
-  <li><strong>No trend term.</strong> Tree models cannot extrapolate a trend. Rates were flat from July to October, so this did not cost accuracy here; it would under a sustained market move.</li>
-  <li><strong>Calendar effects are learned from ten months.</strong> Holiday behaviour is estimated from July 4 and Labor Day, not from late-year holidays.</li>
-  <li><strong>The cleaning rule is a judgment.</strong> Figure 2 shows it is robust to the exact cutoff, but a real price spike of 2x would be dropped as an error. In production, flagged rows should go to review, not be silently deleted.</li>
-  <li><strong>The market index may still matter</strong> on a horizon this data cannot show, for example as a short-term signal for next-day quotes. The finding is that it does not survive a two-month forecast.</li>
-</ul>
-
-<h2 id="s10"><span class="sn">10</span>Deployment</h2>
-<p>The feature function in <code>src/features.py</code> is shared by training and serving, so the two cannot drift apart. The three boosters are saved in their native formats and score a quote in milliseconds. Retrain weekly on a rolling window, and promote a new model only if it passes the same forward holdout. Monitor input drift (distance mix, equipment mix, share of unseen cities) and the realized monthly bias once actual rates come in, with an alert at ±2%: that is how the market-index trap would show up live. The cleaning rules run at ingest and send suspect rows to a review queue. The next features to try are lagged lane history, origin–destination load balance and real market signals such as tender rejections<cite class="ref"><a href="#r5">[5]</a></cite><cite class="ref"><a href="#r6">[6]</a></cite>, each validated forward before it ships.</p>
-
-<hr>
-<section class="appendix" id="appendix">
-<h2>Appendix A. Reproducibility</h2>
-<p>All numbers in this report are generated by the repository: <code>python -m src.baselines</code> and <code>src.ablations</code> (the ablations), <code>src.diagnose_market</code> (<a href="#s4">§4</a>), <code>src.tune --model lgb|xgb|cat</code> (<a href="#f5">Figure 5</a>), <code>src.train</code> (holdout, blend, submission) and <code>src.report</code> (this page). Seeds are fixed. Every experiment appends a line to <code>experiments/results.jsonl</code>. The tests in <code>tests/</code> check the data contract, that folds only look forward, that tuning never touches October, and the submission format.</p>
-<h2>Appendix B. Tuned hyperparameters</h2>
-<pre id="params"></pre>
-<h2>Appendix C. Note on tools</h2>
-<p>An AI coding agent was used as a pair programmer: it wrote and ran the exploratory scripts, the search loops and the scaffolding for this page. The author set the protocol it had to follow (forward-only validation, a held-out month, one change per experiment, logged results, tests for leakage) and made the modelling decisions: the cleaning rule, the target, excluding market features and the blend.</p>
-<div class="refs">
-<h2>References</h2>
-<ol>
-  <li id="r1">Ke, G. et al. LightGBM: A highly efficient gradient boosting decision tree. <i>NeurIPS</i>, 2017.</li>
-  <li id="r2">Chen, T. &amp; Guestrin, C. XGBoost: A scalable tree boosting system. <i>KDD</i>, 2016.</li>
-  <li id="r3">Prokhorenkova, L. et al. CatBoost: unbiased boosting with categorical features. <i>NeurIPS</i>, 2018.</li>
-  <li id="r4">Akiba, T. et al. Optuna: A next-generation hyperparameter optimization framework. <i>KDD</i>, 2019.</li>
-  <li id="r5">DAT Freight &amp; Analytics. 4 keys to freight rate forecasting with artificial intelligence. dat.com.</li>
-  <li id="r6">MIT Center for Transportation &amp; Logistics. Predicting and planning for the future: North American truckload transportation (SCM capstone), 2020.</li>
-</ol>
-</div>
+ </div>
 </section>
-</article>
 
-<section class="cta reveal" aria-label="Contact">
-  <p class="say">Liked how this was built?</p>
-  <p class="so">This is how I'd work on Spotter's pricing models: forward-validated, tested, explained. Let's talk it through in an interview.</p>
-  <div class="row">
-    <a class="btn" href="mailto:mgomezpo1912@gmail.com?subject=Spotter%20ML%20Engineer%20%E2%80%94%20interview">Let's schedule the interview</a>
-    <a class="btn ghost" href="#s4">Revisit the key finding</a>
-  </div>
+<section class="report" id="report" aria-labelledby="report-title">
+ <div class="report-head">
+  <h2 id="report-title">The full report. Every number, <mark class="mk">open&nbsp;to&nbsp;audit.</mark></h2>
+  <p>Six parts. Click one to zoom in: the statistics, the folds, the trials, the tests.</p>
+ </div>
+ <ol class="zlist" id="zlist"></ol>
 </section>
+
+<section class="cta" id="cta" aria-labelledby="cta-title">
+ <h2 id="cta-title">Liked how this was built? <mark class="mk">Let's schedule the interview.</mark></h2>
+ <p>That's the work. I can walk through any line of the code, any fold, any decision.</p>
+ <a class="btn" href="mailto:mgomezpo1912@gmail.com?subject=Spotter%20ML%20Engineer%20%E2%80%94%20interview">Let's schedule the interview
+  <svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M1 7h15M10 1l6 6-6 6"/></svg></a>
+</section>
+<footer class="foot"><span>Miguel Gómez · Spotter Machine Learning Engineer take-home</span><span>Data: train_test.csv, validation.csv · Code: src/ · Built by <code>python -m src.report</code></span></footer>
+</main>
+
+<div id="zooms"></div>
+<div id="tip" role="status" aria-live="polite"></div>
 
 <script>
 const D = /*__DATA__*/null;
-const $ = s => document.querySelector(s);
-const C = {blue:'#257de0', orange:'#f47230', aqua:'#00a383', muted:'#b9bcc0', ink:'#1a1a1a', ink3:'#66696d', grid:'#efefec', band:'rgba(37,125,224,.13)', paper:'#ffffff'};
-const EQC = {'Dry Van':C.blue, 'Reefer':C.orange, 'Flatbed':C.aqua};
-const money = v => '$' + Math.round(v).toLocaleString('en-US');
-const pct = (v, d=1) => (+v).toFixed(d) + '%';
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const NS = "http://www.w3.org/2000/svg";
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PRINT = matchMedia("print").matches || new URLSearchParams(location.search).has("print");
+const C = { lgb: "#1784c7", xgb: "#a63d8f", cat: "#d4580f", ink: "#17130e", ink2: "#4a4237", bad: "#c8321f", blue: "#37BDF8", paper: "#efe9dc", rule: "rgba(23,19,14,.18)" };
+const EQC = { "Dry Van": C.lgb, "Reefer": C.xgb, "Flatbed": C.cat };
+const NAMES = { lgb: "LightGBM", xgb: "XGBoost", cat: "CatBoost", blend: "Blend", baseline: "Baseline" };
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+if (!D) return;
 
-/* ---------- tooltip ---------- */
-const tip = $('#tip');
-function showTip(e, html){ tip.innerHTML = html; tip.style.opacity = 1;
-  const w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 10) + 'px';
-  tip.style.top = (e.clientY - h - 12 < 8 ? e.clientY + 18 : e.clientY - h - 12) + 'px'; }
-const hideTip = () => tip.style.opacity = 0;
+// ---------- formatting ----------
+const fInt = v => Math.round(v).toLocaleString("en-US");
+const fUsd = (v, d = 0) => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const f1 = v => Number(v).toFixed(1), f2 = v => Number(v).toFixed(2);
+const fNum = v => Math.abs(v) >= 1000 ? fInt(v) : Math.abs(v) >= 10 ? f1(v) : Math.abs(v) >= 1 ? f2(v) : Number(v).toPrecision(3);
+const FMT = { int: fInt, pct1: v => f1(v) + "%", r2: v => Number(v).toFixed(3) };
 
-/* ---------- svg helpers ---------- */
-const NS = 'http://www.w3.org/2000/svg';
-function S(tag, a, parent){ const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; }
-function T(parent, x, y, text, a={}){ const t = S('text', Object.assign({x, y}, a), parent); t.textContent = text; return t; }
-function ticks(lo, hi, n=5){ const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1,2,2.5,5,10].map(m => m * mag).find(s => span / s <= n) || mag * 10; const out = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(8)); return out; }
-function frame(id, W, H, label){ const root = document.getElementById(id); root.innerHTML = '';
-  return S('svg', {viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':label}, root); }
-function yAxis(svg, m, W, lo, hi, y, fmt, title){
-  ticks(lo, hi).forEach(t => { S('line', {x1:m.l, x2:W - m.r, y1:y(t), y2:y(t), stroke:C.grid}, svg); T(svg, m.l - 8, y(t) + 4, fmt(t), {'text-anchor':'end'}); });
-  if (title) T(svg, m.l, m.t - 10, title, {class:'axis-title'}); }
-
-/* ---------- generic line chart with crosshair ---------- */
-function lines(id, xs, series, o={}){
-  const W = o.w || 900, H = o.h || 300, m = Object.assign({t:28, r:20, b:36, l:58}, o.m || {});
-  const svg = frame(id, W, H, o.label || '');
-  const vals = series.flatMap(s => s.v).concat(o.band ? o.band.lo.concat(o.band.hi) : []).filter(Number.isFinite);
-  let lo = o.lo ?? Math.min(...vals), hi = o.hi ?? Math.max(...vals); const pad = (hi - lo) * .1 || 1;
-  if (o.lo === undefined) lo -= pad; if (o.hi === undefined) hi += pad;
-  const x = i => m.l + i * (W - m.l - m.r) / Math.max(1, xs.length - 1), y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
-  yAxis(svg, m, W, lo, hi, y, o.fmt || (v => v), o.ytitle);
-  const every = Math.ceil(xs.length / (o.maxX || 12));
-  xs.forEach((l, i) => { if (i % every === 0) T(svg, x(i), H - 12, o.xfmt ? o.xfmt(l) : l, {'text-anchor':'middle'}); });
-  if (o.band){ const p = o.band.hi.map((v,i) => `${x(i)},${y(v)}`).concat(o.band.lo.map((v,i) => `${x(i)},${y(v)}`).reverse());
-    S('polygon', {points:p.join(' '), fill:C.band}, svg); }
-  if (o.ref !== undefined) S('line', {x1:m.l, x2:W - m.r, y1:y(o.ref), y2:y(o.ref), stroke:C.ink3, 'stroke-dasharray':'3 4'}, svg);
-  const groups = series.map(s => { const g = S('g', {'data-name':s.name, style:'transition:opacity .2s'}, svg); let d = '';
-    s.v.forEach((v,i) => { if (Number.isFinite(v)) d += (d ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1); });
-    S('path', {d, fill:'none', stroke:s.c, 'stroke-width':s.w || 2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}, g);
-    if (o.dots) s.v.forEach((v,i) => Number.isFinite(v) && S('circle', {cx:x(i), cy:y(v), r:4, fill:s.c, stroke:C.paper, 'stroke-width':2}, g));
-    if (o.endLabels){ const i = s.v.length - 1; T(g, x(i) + 8, y(s.v[i]) + 4, s.name, {class:'lbl'}); }
-    return g; });
-  const cross = S('line', {y1:m.t, y2:H - m.b, stroke:C.ink3, opacity:0}, svg);
-  const hit = S('rect', {x:m.l - 10, y:m.t, width:W - m.l - m.r + 20, height:H - m.t - m.b, fill:'transparent'}, svg);
-  hit.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
-    const i = Math.max(0, Math.min(xs.length - 1, Math.round((px - m.l) / ((W - m.l - m.r) / Math.max(1, xs.length - 1)))));
-    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', .6);
-    let h = `<b>${o.xtip ? o.xtip(xs[i]) : xs[i]}</b>`;
-    series.forEach(s => h += `<br><span style="color:${s.c}">●</span> ${s.name}: ${(o.fmtTip || o.fmt || (v => v))(s.v[i])}`);
-    if (o.band) h += `<br>80% range: ${(o.fmtTip || o.fmt)(o.band.lo[i])} – ${(o.fmtTip || o.fmt)(o.band.hi[i])}`;
-    showTip(e, h); });
-  hit.addEventListener('pointerleave', () => { cross.setAttribute('opacity', 0); hideTip(); });
-  return {svg, groups};
-}
-
-/* ---------- horizontal bars ---------- */
-function hbars(id, rows, o={}){
-  const W = o.w || 680, rh = 32, m = {t:6, r:76, b:6, l:o.left || 240}, H = m.t + m.b + rows.length * rh;
-  const svg = frame(id, W, H, o.label || ''); const max = (o.max || Math.max(...rows.map(r => r.v))) * 1.02;
-  rows.forEach((r, i) => { const y0 = m.t + i * rh, w = Math.max(2, (W - m.l - m.r) * r.v / max);
-    T(svg, m.l - 12, y0 + 20, r.name, {'text-anchor':'end', class: r.strong ? 'lbl' : ''});
-    const bar = S('rect', {x:m.l, y:y0 + 7, width:0, height:rh - 14, rx:3, fill:r.c || C.blue, style:'transition:width .6s cubic-bezier(.16,1,.3,1)'}, svg);
-    requestAnimationFrame(() => bar.setAttribute('width', w));
-    T(svg, m.l + w + 8, y0 + 20, (o.fmt || (v => v))(r.v), {class:'lbl'});
-    const hit = S('rect', {x:0, y:y0, width:W, height:rh, fill:'transparent'}, svg);
-    hit.addEventListener('pointermove', e => showTip(e, `<b>${r.name}</b><br>${(o.fmt || (v => v))(r.v)}${r.note ? '<br>' + r.note : ''}`));
-    hit.addEventListener('pointerleave', hideTip); });
-}
-
-/* ---------- vertical columns ---------- */
-function cols(id, labels, groups, o={}){
-  const W = o.w || 680, H = o.h || 260, m = Object.assign({t:24, r:12, b:36, l:54}, o.m || {});
-  const svg = frame(id, W, H, o.label || ''); const vals = groups.flatMap(g => g.v);
-  let lo = Math.min(0, ...vals, o.lo ?? 0), hi = Math.max(0, ...vals, o.hi ?? 0); const pad = (hi - lo) * .08; if (hi > 0) hi += pad; if (lo < 0) lo -= pad;
-  const y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
-  yAxis(svg, m, W, lo, hi, y, o.fmt || (v => v), o.ytitle);
-  const slot = (W - m.l - m.r) / labels.length, gap = 2, n = groups.length, bw = Math.max(2, (slot * (n > 1 ? .72 : .9) - gap * (n - 1)) / n);
-  if (o.shade) o.shade.forEach(([a, b]) => S('rect', {x:m.l + a * slot, y:m.t, width:(b - a) * slot, height:H - m.t - m.b, fill:'#f4f3ef'}, svg));
-  const bars = [];
-  labels.forEach((l, i) => { const x0 = m.l + i * slot + (slot - (bw * n + gap * (n - 1))) / 2;
-    groups.forEach((g, k) => { const v = g.v[i]; const r = S('rect', {x:x0 + k * (bw + gap), y:y(Math.max(v, 0)), width:bw, height:Math.max(1, Math.abs(y(v) - y(0))), rx:bw > 10 ? 3 : 1, fill:g.cf ? g.cf(i) : g.c, style:'transition:all .45s cubic-bezier(.16,1,.3,1)'}, svg); bars.push({r, g:k, i}); });
-    if (!o.every || i % o.every === 0) T(svg, m.l + i * slot + slot / 2, H - 12, o.xfmt ? o.xfmt(l) : l, {'text-anchor':'middle'});
-    const hit = S('rect', {x:m.l + i * slot, y:m.t, width:slot, height:H - m.t - m.b, fill:'transparent'}, svg);
-    hit.addEventListener('pointermove', e => showTip(e, `<b>${o.xtip ? o.xtip(l) : l}</b>` + groups.map(g => `<br>${g.name}: ${(o.fmtTip || o.fmt || (v => v))(g.v[i])}`).join('')));
-    hit.addEventListener('pointerleave', hideTip); });
-  S('line', {x1:m.l, x2:W - m.r, y1:y(0), y2:y(0), stroke:C.ink3}, svg);
-  return {svg, bars, y};
-}
-
-function keys(id, items){ $(id).innerHTML = items.map(([n, c, cls]) => `<span data-name="${n}"><i class="${cls || ''}" style="background:${c}"></i>${n}</span>`).join(''); }
-function segmented(btns, onPick){ btns.forEach(b => b.addEventListener('click', () => { btns.forEach(x => x.setAttribute('aria-pressed', x === b)); onPick(b); })); }
-
-/* =================== content =================== */
-const M = D.metrics, H = M.holdout_october, B = H.blend.clean, BL = H.baseline.clean;
-const fill = {
-  n_train: D.n_train.toLocaleString(), new_city_pct: D.new_city_pct + '%', unseen_lane_pct: D.unseen_lane_pct + '%',
-  blend_mae: money(B.MAE), blend_mape: pct(B.MAPE) + ' mean absolute percentage error',
-  vs_base: Math.round((1 - B.MAE / BL.MAE) * 100) + '%', ape_median: pct(D.ape_median), ape_p90: pct(D.ape_p90),
+// ---------- derived facts (all from D) ----------
+const M = D.metrics, HO = M.holdout_october, P = D.profile;
+const CH = M.chosen_model || "blend";
+const blend = HO[CH].clean, base = HO.baseline.clean;
+const trapBias = ["8","9","10"].map(k => D.trap.with_market.bias_pct_by_month[k]).filter(v => v != null);
+const F = {
+  n_train: D.n_train, n_val: D.n_val, cities_tr: P.shape.cities_tr, lanes_tr: P.shape.lanes_tr, n_cols: P.shape.train[1],
+  mape: blend.MAPE, r2: blend.R2, cov: M.holdout_p10_p90_coverage * 100,
 };
-document.querySelectorAll('[data-k]').forEach(e => e.textContent = fill[e.dataset.k]);
-const T4 = D.trap;
-$('#abs').innerHTML = `We forecast posted truckload rates for November–December 2025 from ${D.n_train.toLocaleString()} labeled loads (January–October). Validation runs strictly forward in time, with October held out from all tuning. The central finding is negative: <code>market_index</code>, which explains most of the daily swing in rates in hindsight, biases two-month-ahead forecasts by about −3.5%. Removing it cuts forward error by ${Math.round((1 - T4.without_market.clean_MAE / T4.with_market.clean_MAE) * 100)}%. After removing about 1.4% corrupted labels from training, a blend of tuned LightGBM, XGBoost and CatBoost models reaches <strong>${money(B.MAE)} mean absolute error (${pct(B.MAPE)}) on the October holdout</strong>, ${Math.round((1 - B.MAE / BL.MAE) * 100)}% below a $/mile lookup baseline. Quantile models attach an 80% range whose holdout coverage is ${Math.round(M.holdout_p10_p90_coverage * 100)}%.`;
+const K = {
+  pickup: D.lane.pickup, delivery: D.lane.delivery,
+  bad_pct: f1(M.bad_labels_dropped / M.train_rows * 100) + "%", bad_n: fInt(M.bad_labels_dropped),
+  new_city_pct: f1(D.new_city_pct),
+  trap_cost: Math.round(D.trap.with_market.clean_MAE - D.trap.without_market.clean_MAE),
+  trap_bias: f1(trapBias.reduce((a, b) => a + b, 0) / trapBias.length).replace("-", "−"),
+  w_lgb: Math.round(M.blend_weights.lgb * 100),
+  mae: Math.round(blend.MAE), vs_base: Math.round((1 - blend.MAE / base.MAE) * 100),
+  dec_lo: fInt(M.december_range[0]), dec_hi: fInt(M.december_range[1]),
+};
+$("#ship-line").innerHTML = CH === "blend"
+  ? `Three tuned tree models, <b>blended</b>. LightGBM carries ${Math.round(M.blend_weights.lgb * 100)}%.`
+  : `<b>${NAMES[CH]}</b>, chosen over a blend and two challengers. The blend didn't beat it, so the simpler model ships.`;
+$$("[data-k]").forEach(n => { n.textContent = K[n.dataset.k] ?? ""; });
+$$("[data-count]").forEach(n => { n.textContent = FMT[n.dataset.fmt](F[n.dataset.count]); });
 
-/* Fig 1 */
-const eqs = ['Dry Van', 'Reefer', 'Flatbed'];
-keys('#k1', eqs.map(e => [e, EQC[e]]));
-const f1 = lines('c1', D.rpm_labels, eqs.map(e => ({name:e, c:EQC[e], v:D.rpm_series[e]})), {dots:true, h:320, endLabels:true, m:{r:80},
-  fmt:v => '$' + v.toFixed(2), xfmt:l => l, xtip:l => l + ' miles', ytitle:'$ per mile', label:'Rate per mile by distance band and equipment'});
-document.querySelectorAll('#k1 span').forEach(s => { s.addEventListener('pointerenter', () => f1.groups.forEach(g => g.style.opacity = g.dataset.name === s.dataset.name ? 1 : .15));
-  s.addEventListener('pointerleave', () => f1.groups.forEach(g => g.style.opacity = 1)); });
+// ---------- svg helpers ----------
+function s(tag, attrs = {}, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function txt(parent, x, y, str, attrs = {}) { const t = s("text", { x, y, ...attrs }, parent); t.textContent = str; return t; }
+function svgRoot(w, h, label) { const r = s("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": label }); return r; }
+const lin = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0 || 1) * (r1 - r0);
+function niceTicks(min, max, n = 5) {
+  const span = max - min || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(st => span / st <= n) || mag * 10;
+  const out = []; for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function el(tag, attrs = {}, kids = []) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "text") n.textContent = v; else if (k === "html") n.innerHTML = v; else n.setAttribute(k, v); }
+  for (const k of [].concat(kids)) if (k != null) n.append(k);
+  return n;
+}
+// hand-drawn wobbly ellipse (editor's red circle)
+function scribble(parent, cx, cy, rx, ry, color = C.bad, extra = {}) {
+  const pts = []; for (let i = 0; i <= 28; i++) { const a = -0.4 + i / 28 * Math.PI * 2.15; const j = 1 + Math.sin(i * 2.3) * .035; pts.push([cx + Math.cos(a) * rx * j, cy + Math.sin(a) * ry * j]); }
+  const d = "M" + pts.map(p => p.map(v => v.toFixed(1)).join(" ")).join(" L");
+  return s("path", { d, fill: "none", stroke: color, "stroke-width": 3, "stroke-linecap": "round", pathLength: 1, class: "draw", ...extra }, parent);
+}
+function arrow(parent, x1, y1, x2, y2, color = C.ink, extra = {}) {
+  const mx = (x1 + x2) / 2 + (y2 - y1) * .25, my = (y1 + y2) / 2 - (x2 - x1) * .25;
+  s("path", { d: `M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}`, fill: "none", stroke: color, "stroke-width": 2.2, "stroke-linecap": "round", pathLength: 1, class: "draw", ...extra }, parent);
+  const ang = Math.atan2(y2 - my, x2 - mx), L = 10;
+  s("path", { d: `M${x2 - L * Math.cos(ang - .45)} ${y2 - L * Math.sin(ang - .45)} L${x2} ${y2} L${x2 - L * Math.cos(ang + .45)} ${y2 - L * Math.sin(ang + .45)}`, fill: "none", stroke: color, "stroke-width": 2.2, "stroke-linecap": "round", class: "pop", ...extra }, parent);
+}
+function halftone(root, id, color = C.ink) {
+  let defs = root.querySelector("defs") || s("defs", {}, root);
+  const p = s("pattern", { id, width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(30)" }, defs);
+  s("rect", { width: 6, height: 6, fill: C.paper }, p);
+  s("circle", { cx: 3, cy: 3, r: 1.55, fill: color }, p);
+  return `url(#${id})`;
+}
 
-/* Fig 2: histogram + live cutoff */
-(function(){
-  const e = D.hist_edges, mids = D.hist_counts.map((_, i) => (e[i] + e[i + 1]) / 2), total = D.hist_counts.reduce((a, b) => a + b, 0);
-  const steps = [0.5, 0.75, 0.86, 1, 1.25, 1.5, 1.75, 2]; // log2 half-widths
-  function draw(){
-    const k = steps[+$('#cut').value - 1], out = v => Math.abs(v) > k;
-    const shade = []; let s = null; mids.forEach((v, i) => { if (out(v) && s === null) s = i; if (!out(v) && s !== null){ shade.push([s, i]); s = null; } }); if (s !== null) shade.push([s, mids.length]);
-    cols('c2', mids, [{name:'Loads', v:D.hist_counts, cf:i => out(mids[i]) ? C.orange : C.blue}], {h:240, every:4, shade, xfmt:v => (2 ** v).toFixed(2).replace(/\.?0+$/, '') + '×',
-      xtip:v => '≈ ' + (2 ** v).toFixed(2) + '× typical', fmt:v => v.toLocaleString(), ytitle:'loads', label:'Histogram of rate ratio to segment norm'});
-    const dropped = D.hist_counts.reduce((a, c, i) => a + (out(mids[i]) ? c : 0), 0);
-    $('#r2').innerHTML = `keep ${(2 ** -k).toFixed(2)}× – ${(2 ** k).toFixed(2)}× · drops <b>${dropped.toLocaleString()}</b> loads (${(dropped / total * 100).toFixed(2)}%)` + (k === 0.86 ? ' · chosen' : '');
+// wrap every drawn child of an svg in one beat group; hit layers stay on top, outside it
+function wrapBeat(r, at) {
+  const g = s("g", { class: "beat", "data-at": at });
+  [...r.childNodes].forEach(n => { if (!n.classList?.contains("hit") && n.tagName !== "defs") g.appendChild(n); });
+  r.insertBefore(g, r.querySelector(".hit") || null);
+  return g;
+}
+
+// ---------- tooltip ----------
+const tip = $("#tip");
+function showTip(ev, rows) {
+  tip.replaceChildren();
+  for (const r of rows) {
+    if (r.head) { tip.append(el("div", { class: "tl", text: r.head })); continue; }
+    const line = el("div", { class: "tr" });
+    if (r.color) line.append(el("i", { style: `background:${r.color}` }));
+    line.append(el("span", { class: "tv", text: r.value }), el("span", { class: "tl", text: r.label || "" }));
+    tip.append(line);
   }
-  $('#cut').addEventListener('input', draw); draw();
-})();
-$('#t1 tbody').innerHTML = D.issues.map(r => `<tr><td>${r.issue}</td><td class="r">${r.rows.toLocaleString()}</td><td>${r.fix}</td></tr>`).join('');
+  tip.classList.add("on");
+  let x, y;
+  if (ev.clientX != null && ev.type !== "focus") { x = ev.clientX; y = ev.clientY; }
+  else { const b = ev.target.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top; }
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(innerWidth - w - 8, Math.max(8, x + 14)) + "px";
+  tip.style.top = Math.max(8, y - h - 12) + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+function tipOn(node, rowsFn) {
+  node.setAttribute("tabindex", "0");
+  node.addEventListener("pointermove", e => showTip(e, rowsFn()));
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("focus", e => showTip(e, rowsFn()));
+  node.addEventListener("blur", hideTip);
+}
 
-/* Fig 3 timeline */
-(function(){
-  const rows = [['Tuning fold 1', 5, 7], ['Tuning fold 2', 6, 8], ['Tuning fold 3', 7, 9], ['October holdout', 9, 10], ['Final model', 10, 12]];
-  let h = `<div class="months"><div></div><div>${MONTHS.map(m => `<span>${m}</span>`).join('')}</div></div>`;
-  rows.forEach(([n, fe, te]) => { const cells = MONTHS.map((_, i) => { const mo = i + 1;
-      if (n === 'Final model') return `<span class="${mo <= 10 ? 'fit' : 'pred'}"></span>`;
-      if (mo < fe) return '<span class="fit"></span>'; if (mo === fe) return `<span class="${n.startsWith('Oct') ? 'fit' : 'es'}"></span>`;
-      return mo <= te ? '<span class="test"></span>' : '<span></span>'; }).join('');
-    const desc = n === 'Final model' ? 'Refit on all clean Jan–Oct loads; predicts Nov–Dec.' : n.startsWith('Oct') ? 'Trained Jan–Sep, scored once on October. Never used for tuning.' :
-      `Trains Jan–${MONTHS[fe - 1]} (last 30 days for early stopping), scored on ${MONTHS[fe]}–${MONTHS[te - 1]}.`;
-    h += `<div class="row" data-d="${desc}"><div>${n}</div><div class="track">${cells}</div></div>`; });
-  $('#tl').innerHTML = h;
-  $('#tl').querySelectorAll('.row').forEach(r => { r.addEventListener('pointerenter', e => { $('#tl').classList.add('dim'); r.classList.add('hot'); showTip(e, r.dataset.d); });
-    r.addEventListener('pointermove', e => showTip(e, r.dataset.d));
-    r.addEventListener('pointerleave', () => { $('#tl').classList.remove('dim'); r.classList.remove('hot'); hideTip(); }); });
-})();
-
-/* Fig 4 trap */
-(function(){
-  const mm = Object.keys(T4.monthly.rpm).map(Number), idx = o => mm.map(k => o[k] / o[mm[0]] * 100);
-  keys('#k4', [['Market index', C.orange], ['Rate per mile', C.blue]]);
-  lines('c4a', mm.map(k => MONTHS[k - 1]), [{name:'Market index', c:C.orange, v:idx(T4.monthly.market_index)}, {name:'Rate per mile', c:C.blue, v:idx(T4.monthly.rpm)}],
-    {w:460, h:280, dots:true, ref:100, fmt:v => v.toFixed(0), ytitle:'index, Jan = 100', label:'Market index and rate per mile, indexed'});
-  const bm = Object.keys(T4.with_market.bias_pct_by_month).map(Number);
-  const all = bm.flatMap(k => [T4.with_market.bias_pct_by_month[k], T4.without_market.bias_pct_by_month[k]]);
-  function draw(on){
-    const src = on ? T4.with_market : T4.without_market;
-    cols('c4b', bm.map(k => MONTHS[k - 1]), [{name:'Bias', c:on ? C.orange : C.blue, v:bm.map(k => src.bias_pct_by_month[k])}],
-      {w:460, h:280, lo:Math.min(...all), hi:Math.max(...all, 0.5), fmt:v => v.toFixed(1) + '%', ytitle:'forecast bias', label:'Forecast bias by month'});
-    $('#k4b').innerHTML = `<i style="background:${on ? C.orange : C.blue};width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:7px"></i>${on ? 'With' : 'Without'} market index`;
-    $('#r4').innerHTML = `Forward-CV error: <b>${money(src.clean_MAE)}</b> per load` + (on ? '' : ` · <b>${Math.round((1 - T4.without_market.clean_MAE / T4.with_market.clean_MAE) * 100)}%</b> lower`);
+// ---------- generic charts (width-aware) ----------
+// horizontal bars
+function hbars(o) {
+  const w = o.w, rowH = o.rowH || 34, labW = o.labW ?? Math.min(200, w * .38), top = o.top ?? 6, valW = 64;
+  const h = top + o.data.length * rowH + 6;
+  const r = svgRoot(w, h, o.label);
+  const max = o.max ?? Math.max(...o.data.map(d => d.value));
+  const x = lin(0, max, labW, w - valW);
+  o.data.forEach((d, i) => {
+    const y = top + i * rowH, bh = Math.min(20, rowH - 10);
+    txt(r, labW - 10, y + bh / 2 + 4, d.label, { "text-anchor": "end", class: d.strong ? "val" : null });
+    const g = s("g", {}, r);
+    const bar = s("rect", { class: "bar grow h", x: labW, y, width: Math.max(2, x(d.value) - labW), height: bh, rx: 2, fill: d.fill || d.color || C.ink2, style: `--d:${(o.stagger ?? .08) * i}s` }, g);
+    if (d.stroke) { bar.setAttribute("stroke", d.stroke); bar.setAttribute("stroke-width", 1.5); }
+    txt(r, x(d.value) + 8, y + bh / 2 + 4, o.fmt(d.value), { class: "val pop", style: `--d:${(o.stagger ?? .08) * i + .25}s` });
+    const hit = s("rect", { class: "hit", x: 0, y: y - 4, width: w, height: rowH }, r);
+    tipOn(hit, () => [{ value: o.fmt(d.value), label: d.label, color: d.color || d.fill }, ...(d.tip || [])]);
+  });
+  return r;
+}
+// line chart with crosshair
+function lines(o) {
+  const w = o.w, h = o.h || Math.round(w * .5), m = { t: 18, r: o.rpad ?? 70, b: 30, l: o.lpad ?? 52 };
+  const r = svgRoot(w, h, o.label);
+  const xs = o.series.flatMap(sr => sr.points.map(p => p.x));
+  let ys = o.series.flatMap(sr => sr.points.map(p => p.y));
+  if (o.band) ys = ys.concat(o.band.flatMap(b => [b.lo, b.hi]));
+  const xmin = o.xmin ?? Math.min(...xs), xmax = o.xmax ?? Math.max(...xs);
+  let ymin = o.ymin ?? Math.min(...ys), ymax = o.ymax ?? Math.max(...ys);
+  const pad = (ymax - ymin) * .08; if (o.ymin == null) ymin -= pad; if (o.ymax == null) ymax += pad;
+  const X = lin(xmin, xmax, m.l, w - m.r), Y = lin(ymin, ymax, h - m.b, m.t);
+  for (const t of niceTicks(ymin, ymax, o.yTicks || 4)) {
+    s("line", { class: "gridl", x1: m.l, x2: w - m.r, y1: Y(t), y2: Y(t) }, r);
+    txt(r, m.l - 8, Y(t) + 4, o.yFmt(t), { "text-anchor": "end" });
   }
-  segmented([$('#mkOn'), $('#mkOff')], b => draw(b.id === 'mkOn')); draw(true);
-})();
-
-/* Fig 5 tuning curves */
-(function(){
-  const names = {lgb:'LightGBM', xgb:'XGBoost', cat:'CatBoost'}, col = {lgb:C.blue, xgb:C.orange, cat:C.aqua}, on = {lgb:true, xgb:true, cat:true};
-  $('#seg5').innerHTML = Object.keys(names).map(k => `<button data-m="${k}" aria-pressed="true">${names[k]}</button>`).join('');
-  function draw(){
-    const W = 900, Hh = 300, m = {t:28, r:24, b:40, l:58};
-    const svg = frame('c5', W, Hh, 'Optuna trial scores by model');
-    const act = Object.keys(names).filter(k => on[k]); const pts = act.flatMap(k => D.trials[k].points);
-    if (!pts.length){ T(svg, W / 2, Hh / 2, 'Select a model', {'text-anchor':'middle'}); $('#r5').textContent = ''; return; }
-    const maxI = Math.max(...pts.map(p => p.i)) + 1, vs = pts.map(p => p.v).sort((a, b) => a - b);
-    const lo = vs[0] * .985, hi = Math.min(vs[Math.floor(vs.length * .9)] * 1.05, vs[vs.length - 1]);
-    const x = i => m.l + i / maxI * (W - m.l - m.r), y = v => m.t + (hi - Math.min(v, hi)) / (hi - lo) * (Hh - m.t - m.b);
-    yAxis(svg, m, W, lo, hi, y, v => '$' + v.toFixed(0), 'tuning-fold MAE');
-    ticks(0, maxI).forEach(t => T(svg, x(t), Hh - 16, t, {'text-anchor':'middle'})); T(svg, W - m.r, Hh - 2, 'trial', {'text-anchor':'end', class:'axis-title'});
-    act.forEach(k => { const P = D.trials[k].points; let best = Infinity, d = '';
-      P.forEach(p => { best = Math.min(best, p.v); d += (d ? 'L' : 'M') + x(p.i) + ',' + y(best); });
-      S('path', {d, fill:'none', stroke:col[k], 'stroke-width':2}, svg);
-      P.forEach(p => { const c = S('circle', {cx:x(p.i), cy:y(p.v), r:3.5, fill:col[k], 'fill-opacity':.45, stroke:col[k], 'stroke-width':1}, svg);
-        c.addEventListener('pointermove', e => showTip(e, `<b>${names[k]} · trial ${p.i}</b><br>MAE ${'$' + p.v.toFixed(2)}${p.v > hi ? ' (off scale)' : ''}`)); c.addEventListener('pointerleave', hideTip); });
-      T(svg, W - m.r + 4, y(best) + 4, '', {}); });
-    $('#r5').innerHTML = act.map(k => { const t = D.trials[k], b = Math.min(...t.points.map(p => p.v));
-      return `<span style="color:${col[k]}">●</span> ${names[k]}: best <b>$${b.toFixed(2)}</b> · ${t.points.length} completed, ${t.pruned} pruned`; }).join(' &nbsp; ');
+  if (o.ref != null) { s("line", { x1: m.l, x2: w - m.r, y1: Y(o.ref), y2: Y(o.ref), stroke: C.ink, "stroke-width": 1.2, "stroke-dasharray": "3 4" }, r); }
+  s("line", { class: "axis", x1: m.l, x2: w - m.r, y1: h - m.b, y2: h - m.b }, r);
+  const xt = o.xTicks || niceTicks(xmin, xmax, 6);
+  for (const t of xt) txt(r, X(t), h - m.b + 18, o.xFmt(t), { "text-anchor": "middle" });
+  if (o.band) {
+    const b = o.band;
+    const d = "M" + b.map(p => `${X(p.x)} ${Y(p.hi)}`).join(" L") + " L" + b.slice().reverse().map(p => `${X(p.x)} ${Y(p.lo)}`).join(" L") + "Z";
+    s("path", { d, fill: o.bandFill || "rgba(23,132,199,.16)", class: "pop" }, r);
   }
-  document.querySelectorAll('#seg5 button').forEach(b => b.addEventListener('click', () => { on[b.dataset.m] = !on[b.dataset.m]; b.setAttribute('aria-pressed', on[b.dataset.m]); draw(); }));
-  draw();
-})();
+  const ly = o.series.map((sr, i) => ({ i, y: Y(sr.points[sr.points.length - 1].y) + (sr.labelDy || 0) })).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ly.length; k++) if (ly[k].y - ly[k - 1].y < 14) ly[k].y = ly[k - 1].y + 14;
+  const labelY = Object.fromEntries(ly.map(l => [l.i, l.y]));
+  o.series.forEach((sr, i) => {
+    const d = "M" + sr.points.map(p => `${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(" L");
+    s("path", { d, fill: "none", stroke: sr.color, "stroke-width": sr.width || 2.2, "stroke-dasharray": sr.dash || null, "stroke-linejoin": "round", pathLength: sr.dash ? null : 1, class: sr.dash ? "pop" : "draw", style: `--d:${i * .25}s` }, r);
+    if (sr.dots) sr.points.forEach(p => s("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: sr.color, stroke: C.paper, "stroke-width": 2, class: "pop", style: `--d:${i * .25 + .3}s` }, r));
+    if (sr.label !== false) {
+      const last = sr.points[sr.points.length - 1];
+      txt(r, X(last.x) + 8, labelY[i] + 4, sr.name, { class: "val pop", style: `--d:${i * .25 + .6}s` });
+    }
+  });
+  // crosshair
+  const xsU = [...new Set(xs)].sort((a, b) => a - b);
+  const ch = s("line", { y1: m.t, y2: h - m.b, stroke: C.ink, "stroke-width": 1, opacity: 0 }, r);
+  const hit = s("rect", { class: "hit", x: m.l, y: m.t, width: w - m.l - m.r, height: h - m.t - m.b }, r);
+  const nearest = cx => xsU.reduce((a, b) => Math.abs(X(b) - cx) < Math.abs(X(a) - cx) ? b : a, xsU[0]);
+  const rowsAt = xv => [{ head: o.xTip ? o.xTip(xv) : o.xFmt(xv) },
+    ...(o.band ? (() => { const b = o.band.find(p => p.x === xv); return b ? [{ value: `${o.yFmt(b.lo)} – ${o.yFmt(b.hi)}`, label: o.bandName || "band" }] : []; })() : []),
+    ...o.series.map(sr => { const p = sr.points.find(q => q.x === xv); return p ? { value: o.yTipFmt ? o.yTipFmt(p.y) : o.yFmt(p.y), label: sr.name, color: sr.color } : null; }).filter(Boolean)];
+  hit.addEventListener("pointermove", e => {
+    const pt = r.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const loc = pt.matrixTransform(r.getScreenCTM().inverse()); const xv = nearest(loc.x);
+    ch.setAttribute("x1", X(xv)); ch.setAttribute("x2", X(xv)); ch.setAttribute("opacity", .5);
+    showTip(e, rowsAt(xv));
+  });
+  hit.addEventListener("pointerleave", () => { ch.setAttribute("opacity", 0); hideTip(); });
+  hit.setAttribute("tabindex", "0");
+  hit.addEventListener("focus", e => showTip(e, rowsAt(xsU[xsU.length - 1])));
+  hit.addEventListener("blur", hideTip);
+  r._X = X; r._Y = Y; r._m = m; r._h = h;
+  return r;
+}
+// histogram
+function hist(o) {
+  const w = o.w, h = o.h || Math.round(w * .42), m = { t: 12, r: 8, b: o.bpad ?? 28, l: o.lpad ?? 8 };
+  const r = svgRoot(w, h, o.label);
+  const E = o.edges, Cn = o.counts, max = Math.max(...Cn);
+  const X = lin(E[0], E[E.length - 1], m.l, w - m.r), Y = o.log ? (v => v <= 0 ? h - m.b : lin(0, Math.log10(max + 1), h - m.b, m.t)(Math.log10(v + 1))) : lin(0, max, h - m.b, m.t);
+  s("line", { class: "axis", x1: m.l, x2: w - m.r, y1: h - m.b, y2: h - m.b }, r);
+  Cn.forEach((c, i) => {
+    const x0 = X(E[i]), x1 = X(E[i + 1]), gap = Math.min(2, (x1 - x0) * .25);
+    const fill = o.color ? o.color(i, E[i], E[i + 1]) : C.ink2;
+    const b = s("rect", { class: "bar grow " + (o.cls ? o.cls(i, E[i], E[i + 1]) : ""), x: x0 + gap / 2, y: Y(c), width: Math.max(1, x1 - x0 - gap), height: Math.max(0, h - m.b - Y(c)), fill, rx: (x1 - x0) > 8 ? 1.5 : 0, style: `--d:${i * (o.stagger ?? .015)}s` }, r);
+    tipOn(b, () => [{ head: `${o.xFmt(E[i])} to ${o.xFmt(E[i + 1])}` }, { value: fInt(c), label: o.unit || "rows", color: fill }]);
+  });
+  for (const t of (o.xTicks || niceTicks(E[0], E[E.length - 1], o.nTicks || 5))) if (t >= E[0] && t <= E[E.length - 1]) txt(r, X(t), h - m.b + 17, o.xFmt(t), { "text-anchor": "middle" });
+  r._X = X; r._Y = Y; r._m = m; r._h = h;
+  return r;
+}
+// grouped vertical bars
+function gbars(o) {
+  const w = o.w, h = o.h || Math.round(w * .45), m = { t: 22, r: 8, b: 40, l: 46 };
+  const r = svgRoot(w, h, o.label);
+  const all = o.series.flatMap(sr => sr.values), max = o.max ?? Math.max(...all) * 1.1, min = o.min ?? 0;
+  const Y = lin(min, max, h - m.b, m.t), gw = (w - m.l - m.r) / o.groups.length, bw = Math.min(30, (gw - 16) / o.series.length);
+  for (const t of niceTicks(min, max, 4)) { s("line", { class: "gridl", x1: m.l, x2: w - m.r, y1: Y(t), y2: Y(t) }, r); txt(r, m.l - 6, Y(t) + 4, o.yFmt(t), { "text-anchor": "end" }); }
+  s("line", { class: "axis", x1: m.l, x2: w - m.r, y1: h - m.b, y2: h - m.b }, r);
+  o.groups.forEach((g, gi) => {
+    const gx = m.l + gi * gw + (gw - bw * o.series.length - 2 * (o.series.length - 1)) / 2;
+    o.series.forEach((sr, si) => {
+      const v = sr.values[gi]; if (v == null) return;
+      const b = s("rect", { class: "bar grow", x: gx + si * (bw + 2), y: Y(v), width: bw, height: h - m.b - Y(v), rx: 2, fill: sr.color, style: `--d:${(gi * o.series.length + si) * .05}s` }, r);
+      tipOn(b, () => [{ head: g }, ...o.series.map(q => ({ value: q.values[gi] == null ? "–" : o.tipFmt(q.values[gi]), label: q.name, color: q.color }))]);
+      if (o.valLabels) txt(r, gx + si * (bw + 2) + bw / 2, Y(v) - 5, o.yFmt(v), { "text-anchor": "middle", class: "val", style: "font-size:11px" });
+    });
+    const lab = String(g).split("\n");
+    lab.forEach((ln, li) => txt(r, m.l + gi * gw + gw / 2, h - m.b + 16 + li * 13, ln, { "text-anchor": "middle" }));
+  });
+  return r;
+}
+function legend(items) { return el("div", { class: "legend" }, items.map(it => el("span", {}, [el("i", { class: it.line ? "ln" : "", style: `background:${it.color}` }), document.createTextNode(it.name)]))); }
+function table(head, rows, opts = {}) {
+  const t = el("table");
+  const thead = el("thead"), tr = el("tr");
+  head.forEach((h, i) => tr.append(el("th", { scope: "col", class: (opts.left || []).includes(i) ? "l" : "", text: h })));
+  thead.append(tr); t.append(thead);
+  const tb = el("tbody");
+  rows.forEach(row => {
+    const r = el("tr", row._win ? { class: "win" } : {});
+    (row.cells || row).forEach((c, i) => { const td = el("td", { class: (opts.left || []).includes(i) ? "l" : "" }); if (c instanceof Node) td.append(c); else td.textContent = c; r.append(td); });
+    tb.append(r);
+  });
+  t.append(tb);
+  return el("div", { class: "tbl-wrap" }, t);
+}
+function fig(chart, caption, extra) {
+  const f = el("figure", { class: "fig" });
+  if (extra) f.append(extra);
+  f.append(el("div", { class: "chart" }, chart));
+  if (caption) f.append(el("figcaption", { text: caption }));
+  return f;
+}
 
-/* Fig 6 ablations */
-const abl = {lgb_default:'All features, incl. market', lgb_keep_bad_labels:'+ corrupted labels in training', lgb_no_quote:'− quote_signal', lgb_mi7d_monotone:'Market level, monotone constraint', lgb_no_market_no_calendar:'− market, − calendar', lgb_l2_no_market:'− market features (chosen)'};
-hbars('c6', D.cv_ladder.map(r => ({name:abl[r.name] || r.name, v:r.mae, c:r.name === 'lgb_l2_no_market' ? C.blue : C.muted, strong:r.name === 'lgb_l2_no_market'})), {fmt:v => money(v), left:250, label:'Ablation results'});
-
-/* Table 2 */
-const NM = {baseline:'Baseline: median $/mile', lgb:'LightGBM (tuned)', xgb:'XGBoost (tuned)', cat:'CatBoost (tuned)', blend:'Blend (submitted)'};
-$('#t2 tbody').innerHTML = ['baseline', 'lgb', 'xgb', 'cat', 'blend'].map(k => { const c = H[k].clean, a = H[k].all_rows;
-  return `<tr class="${k === 'blend' ? 'best' : ''}"><td>${NM[k]}</td><td class="r">${c.MAE.toFixed(1)}</td><td class="r">${c.RMSE.toFixed(1)}</td><td class="r">${c.MAPE.toFixed(2)}%</td><td class="r">${c.R2.toFixed(4)}</td><td class="r">${a.MAE.toFixed(1)}</td></tr>`; }).join('');
-const w = M.blend_weights;
-$('#weights').textContent = `Blend weights: LightGBM ${w.lgb}, XGBoost ${w.xgb}, CatBoost ${w.cat}. Out-of-fold MAE on the tuning folds: ` + Object.entries(M.oof_MAE).map(([k, v]) => `${NM[k] ? NM[k].split(' (')[0] : 'Blend'} $${v}`).join(', ') + '.';
-
-/* Fig 7 scatter */
-(function(){
-  const EQ = {D:'Dry Van', R:'Reefer', F:'Flatbed'};
-  keys('#k7', [['Dry Van', C.blue], ['Reefer', C.orange], ['Flatbed', C.aqua], ['Corrupted label', 'transparent', 'ring']]);
-  function draw(showBad){
-    const W = 900, Hh = 460, m = {t:24, r:24, b:44, l:64};
-    const svg = frame('c7', W, Hh, 'Predicted vs posted rate, log scale');
-    const pts = D.scatter.filter(p => showBad || !p.b), lo = Math.log10(Math.min(...D.scatter.map(p => Math.min(p.a, p.p))) * .9), hi = Math.log10(Math.max(...D.scatter.map(p => Math.max(p.a, p.p))) * 1.1);
-    const x = v => m.l + (Math.log10(v) - lo) / (hi - lo) * (W - m.l - m.r), y = v => m.t + (hi - Math.log10(v)) / (hi - lo) * (Hh - m.t - m.b);
-    [100, 200, 500, 1000, 2000, 5000, 10000, 20000].filter(v => Math.log10(v) >= lo && Math.log10(v) <= hi).forEach(v => {
-      S('line', {x1:x(v), x2:x(v), y1:m.t, y2:Hh - m.b, stroke:C.grid}, svg); S('line', {x1:m.l, x2:W - m.r, y1:y(v), y2:y(v), stroke:C.grid}, svg);
-      T(svg, x(v), Hh - m.b + 18, money(v), {'text-anchor':'middle'}); T(svg, m.l - 8, y(v) + 4, money(v), {'text-anchor':'end'}); });
-    T(svg, W - m.r, Hh - 4, 'posted rate', {'text-anchor':'end', class:'axis-title'}); T(svg, m.l, m.t - 10, 'predicted rate', {class:'axis-title'});
-    const a0 = 10 ** lo, a1 = 10 ** hi; S('line', {x1:x(a0), y1:y(a0), x2:x(a1), y2:y(a1), stroke:C.ink, 'stroke-width':1, 'stroke-dasharray':'4 4'}, svg);
-    pts.forEach(p => { const c = p.b ? S('circle', {cx:x(p.a), cy:y(p.p), r:4.5, fill:'none', stroke:C.ink3, 'stroke-width':1.5}, svg)
-        : S('circle', {cx:x(p.a), cy:y(p.p), r:3.2, fill:EQC[EQ[p.e]], 'fill-opacity':.5, stroke:C.paper, 'stroke-width':.6}, svg);
-      c.addEventListener('pointermove', e => showTip(e, `<b>${p.l}</b><br>${EQ[p.e]} · ${p.d.toLocaleString()} mi<br>posted ${money(p.a)} · predicted ${money(p.p)}<br>error ${((p.p / p.a - 1) * 100).toFixed(1)}%${p.b ? '<br><i>flagged as corrupted label</i>' : ''}`));
-      c.addEventListener('pointerleave', hideTip); });
+// ---------- shared data shapes ----------
+const monthOf = str => +str.slice(5, 7);
+const foldRows = () => {
+  const rows = D.folds.folds.map((f, i) => ({ label: `Fold ${i + 1}`, train: [monthOf(f.train.slice(0, 10)), monthOf(f.train.slice(-10))], test: [monthOf(f.test.slice(0, 10)), monthOf(f.test.slice(-10))], kind: "fold" }));
+  const last = monthOf(P.shape.train_dates[1]);
+  rows.push({ label: "Holdout", train: [1, last - 1], test: [last, last], kind: "sealed" });
+  rows.push({ label: "Final", train: [1, last], test: [last + 1, 12], kind: "forecast" });
+  return rows;
+};
+function planViz(w, beats) {
+  const rows = foldRows(), rowH = w < 500 ? 40 : 52, labW = w < 500 ? 62 : 84, top = 26, rgt = w < 500 ? 46 : 60;
+  const h = top + rows.length * rowH + 30;
+  const r = svgRoot(w, h, "Forward-in-time validation: three tuning folds, a sealed October holdout, then the final fit");
+  const ht = halftone(r, "ht-plan" + w, C.ink2);
+  const X = lin(1, 13, labW, w - rgt);
+  MON.forEach((mn, i) => txt(r, (X(i + 1) + X(i + 2)) / 2, 14, w < 500 ? mn[0] : mn, { "text-anchor": "middle", class: "lbl" }));
+  rows.forEach((row, i) => {
+    const g = s("g", { class: beats ? "beat" : null, "data-at": beats ? (row.kind === "fold" ? .02 + i * .08 : row.kind === "sealed" ? .38 : .68) : null }, r);
+    const y = top + i * rowH + 6, bh = rowH - 18;
+    txt(g, 0, y + bh / 2 + 4, row.label, { class: "lbl" });
+    s("rect", { class: "grow h", x: X(row.train[0]) + 1, y, width: X(row.train[1] + 1) - X(row.train[0]) - 2, height: bh, fill: ht, stroke: C.ink, "stroke-width": 1.2, rx: 2 }, g);
+    const tc = row.kind === "sealed" ? C.bad : row.kind === "forecast" ? "none" : C.lgb;
+    const tb = s("rect", { class: "pop", x: X(row.test[0]) + 1, y, width: X(row.test[1] + 1) - X(row.test[0]) - 2, height: bh, fill: tc, stroke: row.kind === "forecast" ? C.lgb : "none", "stroke-width": 2, "stroke-dasharray": row.kind === "forecast" ? "5 4" : null, rx: 2, style: "--d:.35s" }, g);
+    tipOn(tb, () => [{ head: row.label }, { value: `${MON[row.train[0] - 1]}–${MON[row.train[1] - 1]}`, label: "train" }, { value: `${MON[row.test[0] - 1]}${row.test[1] !== row.test[0] ? "–" + MON[row.test[1] - 1] : ""}`, label: row.kind === "forecast" ? "forecast" : "test" }]);
+    if (row.kind === "sealed") { const cx = X(row.test[1] + 1) + 6; txt(g, cx, y + bh / 2 + 7, "sealed", { class: "hnd pop", style: `fill:${C.bad};font-size:${w < 500 ? 16 : 20}px;--d:.5s` }); }
+    if (row.kind === "forecast") txt(g, (X(row.test[0]) + X(row.test[1] + 1)) / 2, y + bh / 2 + 5, "?", { "text-anchor": "middle", class: "big pop", style: "font-size:20px;--d:.5s" });
+  });
+  return r;
+}
+const dist = s => +String(s).replace(/[^0-9.,]/g, " ").trim().split(/[ ,]+/)[0];
+function cityMap(w, opts = {}) {
+  let cities = P.cities; const h = Math.round(w * (opts.lane ? .78 : .6));
+  const r = svgRoot(w, h, opts.label || "Map of the cities in the data");
+  if (opts.lane) {
+    const a0 = cities.find(c => c.c === D.lane.pickup), b0 = cities.find(c => c.c === D.lane.delivery);
+    if (a0 && b0) { const cy = (a0.lat + b0.lat) / 2, cx = (a0.lon + b0.lon) / 2; cities = cities.filter(c => Math.abs(c.lat - cy) < 5.2 && Math.abs(c.lon - cx) < 7.5); }
   }
-  segmented([$('#badOff'), $('#badOn')], b => draw(b.id === 'badOn')); draw(false);
+  const lats = cities.map(c => c.lat), lons = cities.map(c => c.lon);
+  const X = lin(Math.min(...lons) - 1, Math.max(...lons) + 1, 10, w - 10), Y = lin(Math.min(...lats) - 1, Math.max(...lats) + 1, h - 10, 10);
+  const byName = Object.fromEntries(cities.map(c => [c.c, c]));
+  if (opts.lane) {
+    const a = byName[D.lane.pickup], b = byName[D.lane.delivery];
+    if (a && b) {
+      const g = s("g", {}, r);
+      cities.forEach((c, i) => { if (c === a || c === b) return; s("circle", { cx: X(c.lon), cy: Y(c.lat), r: 5, fill: C.ink2, opacity: .5, class: "pop", style: `--d:${(i % 12) * .03}s` }, g); });
+      s("path", { d: `M${X(a.lon)} ${Y(a.lat)} Q${(X(a.lon) + X(b.lon)) / 2 + 40} ${(Y(a.lat) + Y(b.lat)) / 2} ${X(b.lon)} ${Y(b.lat)}`, fill: "none", stroke: C.ink, "stroke-width": 4, "stroke-linecap": "round", pathLength: 1, class: "draw", style: "--d:.3s" }, g);
+      for (const [c, nm] of [[a, D.lane.pickup], [b, D.lane.delivery]]) {
+        s("circle", { cx: X(c.lon), cy: Y(c.lat), r: 12, fill: C.blue, stroke: C.ink, "stroke-width": 2.5, class: "pop", style: "--d:.6s" }, g);
+        txt(g, X(c.lon) + (c === a ? 20 : -20), Y(c.lat) + 6, nm, { class: "big pop", "text-anchor": c === a ? "start" : "end", style: `font-size:${w < 500 ? 17 : 22}px;--d:.75s` });
+      }
+      const nx = X(a.lon), ny = Y(a.lat) + (w < 500 ? 40 : 52);
+      txt(g, nx, ny, `${fInt(D.lane.distance)} mi · ${D.lane.equipment} · ${fInt(D.lane.weight)} lb`, { class: "hnd pop", "text-anchor": "middle", style: `font-size:${w < 500 ? 17 : 22}px;--d:1s`, transform: `rotate(-3 ${nx} ${ny})` });
+    }
+    return r;
+  }
+  cities.forEach((c, i) => {
+    const isNew = !c.tr, rad = 3 + Math.sqrt(c.va) / 6;
+    const dot = s("circle", { cx: X(c.lon), cy: Y(c.lat), r: rad, fill: isNew ? C.bad : C.ink2, opacity: isNew ? 1 : .5, stroke: isNew ? C.ink : "none", "stroke-width": 1.5, class: "pop", style: `--d:${isNew ? .4 : (i % 12) * .02}s` }, r);
+    tipOn(dot, () => [{ head: c.c }, { value: fInt(c.va), label: "Nov–Dec load ends" }, { value: c.tr ? "seen in training" : "never seen in training", label: "" }]);
+  });
+  if (opts.circles) cities.filter(c => !c.tr).forEach(c => scribble(r, X(c.lon), Y(c.lat), 16, 13, C.bad, { style: "--d:.7s" }));
+  if (opts.note) txt(r, w - 12, h - 14, opts.note, { class: "hnd", "text-anchor": "end", fill: C.bad, style: `fill:${C.bad};font-size:${w < 500 ? 17 : 21}px` });
+  return r;
+}
+
+// ========== STORY VISUALS ==========
+const storyW = () => innerWidth < 860 ? 380 : 640;
+function buildStory() {
+  const W = storyW();
+  // cover
+  const cv = $("#v-cover"); cv.replaceChildren(cityMap(W, { lane: true, label: `The lane: ${D.lane.pickup} to ${D.lane.delivery}` }));
+  // problem: loads per month, Jan-Oct known, Nov-Dec unknown
+  {
+    const h = Math.round(W * .62), m = { t: 40, b: 30, l: 6, r: 6 }, r = svgRoot(W, h, "Loads per month: ten months with prices, two months to forecast");
+    const ht = halftone(r, "ht-prob", C.ink);
+    const mon = P.monthly, perMonthVal = D.n_val / 2, max = Math.max(...mon.map(x => x.n), perMonthVal) * 1.05;
+    const X = lin(0, 12, m.l, W - m.r), Y = lin(0, max, h - m.b, m.t), bw = (W - m.l - m.r) / 12 - 6;
+    const g1 = s("g", { class: "beat", "data-at": .05 }, r), g2 = s("g", { class: "beat", "data-at": .38 }, r);
+    s("line", { class: "axis", x1: m.l, x2: W - m.r, y1: h - m.b, y2: h - m.b }, r);
+    mon.forEach((x, i) => {
+      const b = s("rect", { class: "bar grow", x: X(x.m - 1) + 3, y: Y(x.n), width: bw, height: h - m.b - Y(x.n), fill: ht, stroke: C.ink, "stroke-width": 1.4, rx: 2, style: `--d:${i * .06}s` }, g1);
+      tipOn(b, () => [{ head: MON[x.m - 1] + " 2025" }, { value: fInt(x.n), label: "loads with a price" }]);
+    });
+    [11, 12].forEach((mm, i) => {
+      const b = s("rect", { class: "bar grow", x: X(mm - 1) + 3, y: Y(perMonthVal), width: bw, height: h - m.b - Y(perMonthVal), fill: "rgba(55,189,248,.25)", stroke: C.lgb, "stroke-width": 2.2, "stroke-dasharray": "6 4", rx: 2, style: `--d:${i * .1}s` }, g2);
+      tipOn(b, () => [{ head: "Nov–Dec 2025" }, { value: fInt(D.n_val), label: "loads to price, no labels" }]);
+      txt(g2, X(mm - 1) + 3 + bw / 2, Y(perMonthVal / 2) + 8, "?", { "text-anchor": "middle", class: "big pop", style: `font-size:${W < 500 ? 22 : 34}px;--d:${.3 + i * .1}s` });
+    });
+    MON.forEach((mn, i) => txt(r, X(i) + 3 + bw / 2, h - m.b + 18, W < 500 ? mn[0] : mn, { "text-anchor": "middle", class: "lbl" }));
+    const gN = s("g", { class: "beat", "data-at": .55 }, r);
+    arrow(gN, X(8.6), m.t - 6, X(10.2), Y(perMonthVal) - 10, C.ink, { style: "--d:.1s" });
+    txt(gN, X(8.4), m.t - 12, "the job", { class: "hnd", "text-anchor": "end" });
+    $("#v-problem").replaceChildren(r);
+  }
+  // plan
+  $("#v-plan").replaceChildren(planViz(W, true));
+  // data: $/mile by distance band per equipment
+  {
+    const labs = D.rpm_labels, mids = labs.map(l => { const [a, b] = l.split("-").map(Number); return (a + b) / 2; });
+    const series = Object.entries(D.rpm_series).map(([eq, vals]) => ({ name: eq, color: EQC[eq] || C.ink2, points: vals.map((v, i) => ({ x: mids[i], y: v })).filter(p => p.y != null && !isNaN(p.y)), dots: true }));
+    const last = series.map(sr => sr.points[sr.points.length - 1].y);
+    const r = lines({ w: W, h: Math.round(W * .62), series, xFmt: v => fInt(v), yFmt: v => "$" + f2(v), xTicks: [0, 1000, 2000, 3000], label: "Median rate per mile by distance, per equipment type", rpad: W < 500 ? 58 : 76, xTip: v => `~${fInt(v)} mi`, yTipFmt: v => "$" + f2(v) + "/mi" });
+    wrapBeat(r, 0);
+    txt(r, r._m.l + 6, r._m.t + 4, "$ per mile", { class: "lbl" });
+    txt(r, W - r._m.r, r._h - 4, "miles →", { class: "lbl", "text-anchor": "end" });
+    const gn = s("g", { class: "beat", "data-at": .3 }, r);
+    const p0 = series[0].points[0];
+    scribble(gn, r._X(p0.x), r._Y(p0.y), 30, 22, C.bad);
+    txt(gn, r._X(p0.x) + 42, r._Y(p0.y) + 8, "short = pricey per mile", { class: "hnd" });
+    $("#v-data").replaceChildren(r);
+  }
+  // pre-processing A: corrupted labels histogram, B: unseen cities
+  {
+    const [lo, hi] = D.label_band.map(Math.log2);
+    const bad = (a, b) => b <= lo + 1e-9 || a >= hi - 1e-9;
+    const r = hist({ w: W, h: Math.round(W * .6), edges: D.hist_edges, counts: D.hist_counts, log: true, color: (i, a, b) => bad(a, b) ? C.bad : C.ink2, cls: (i, a, b) => bad(a, b) ? "drop" : "", xFmt: v => (2 ** v >= 1 ? f1(2 ** v) : f2(2 ** v)) + "×", xTicks: [-2, -1, 0, 1, 2], bpad: 44, label: "Price per mile relative to its segment's typical price (log scale counts). Red bars are corrupted labels.", unit: "loads" });
+    const g = wrapBeat(r, 0);
+    // drop beat: bad bars fall away at .3
+    const gd = s("g", { class: "beat dropper", "data-at": .3 }, g); $$("rect.drop", g).forEach(n => gd.appendChild(n));
+    const gn = s("g", { class: "beat", "data-at": .06 }, r);
+    const Xh = r._X, yb = r._h - r._m.b - 34;
+    scribble(gn, Xh(-1.75), yb, Math.max(30, Xh(-1) - Xh(-2.4)) / 1.2, 40, C.bad);
+    scribble(gn, Xh(1.75), yb, Math.max(30, Xh(2.4) - Xh(1)) / 1.2, 40, C.bad);
+    txt(gn, Xh(-1.75), yb - 52, "typos: ~0.3×", { class: "hnd", "text-anchor": "middle", style: `fill:${C.bad}` });
+    txt(gn, Xh(1.75), yb - 52, "and ~3× the norm", { class: "hnd", "text-anchor": "middle", style: `fill:${C.bad}` });
+    txt(g, Xh(0), r._h - 4, "price per mile ÷ typical for its trailer and distance", { class: "lbl", "text-anchor": "middle", style: "font-size:11px" });
+    txt(g, r._m.l, r._m.t + 2, "bar height: log scale", { class: "lbl", style: "font-size:11px" });
+    $("#v-pre-a").replaceChildren(r);
+    const mp = cityMap(W, { circles: true, note: `${D.new_city_pct}% of Nov–Dec loads`, label: "Cities in November–December. Red cities never appear in training." });
+    wrapBeat(mp, .6);
+    $("#v-pre-b").replaceChildren(mp);
+  }
+  // model A: market index vs $/mile, indexed to Jan = 100; then the cost bars
+  {
+    const mi = D.trap.monthly.market_index, rpm = D.trap.monthly.rpm, ks = Object.keys(mi).map(Number).sort((a, b) => a - b);
+    const idx = (o) => ks.map(k => ({ x: k, y: o[k] / o[ks[0]] * 100 }));
+    const r = lines({ w: W, h: Math.round(W * .46), series: [{ name: "market index", color: C.bad, points: idx(mi), width: 3 }, { name: "price / mile", color: C.ink, points: idx(rpm), width: 3 }], xFmt: v => W < 500 ? MON[v - 1][0] : MON[v - 1], xTicks: ks, yFmt: v => fInt(v), ref: 100, label: "Market index versus price per mile, both indexed to January = 100", rpad: W < 500 ? 84 : 104, xTip: v => MON[v - 1] + " 2025", yTipFmt: v => f1(v) + " (Jan = 100)" });
+    const g = wrapBeat(r, 0);
+    txt(g, r._m.l + 4, r._m.t - 4, "Jan = 100", { class: "lbl" });
+    const wrap = el("div", { style: "width:100%;display:grid;gap:.4rem" });
+    const costs = [
+      { label: "with market index", value: D.trap.with_market.clean_MAE, fill: C.bad },
+      { label: "without it", value: D.trap.without_market.clean_MAE, fill: C.ink },
+    ];
+    const hb = hbars({ w: W, data: costs, fmt: v => "$" + f1(v), rowH: W < 500 ? 30 : 38, labW: W < 500 ? 120 : 150, label: "Forward-in-time clean MAE with and without market features" });
+    wrapBeat(hb, .32);
+    wrap.append(r, el("div", { class: "meta", text: "Average miss per load, forward CV (Jul–Oct)", style: "font-size:.6875rem" }), hb);
+    $("#v-model-a").replaceChildren(wrap);
+    // model B: blend weights + trial counts
+    const wts = ["lgb", "xgb", "cat", "blend"].map(n => ({ label: NAMES[n] + (n === CH ? " · ships" : ""), strong: n === CH, value: HO[n].clean.MAE, fill: n === CH ? C.lgb : "none", stroke: C.ink, tip: [...(n !== "blend" ? [{ value: `${D.trials[n]?.points.length ?? "–"} trials`, label: "completed in Optuna" }] : [{ value: `${Math.round(M.blend_weights.lgb * 100)}% / ${Math.round(M.blend_weights.xgb * 100)}% / ${Math.round(M.blend_weights.cat * 100)}%`, label: "LGB / XGB / Cat weights" }]), { value: fUsd(M.oof_MAE[n], 2), label: "out-of-fold MAE" }] }));
+    const wb = hbars({ w: W, data: wts, fmt: v => "$" + f1(v), rowH: W < 500 ? 36 : 48, labW: W < 500 ? 120 : 160, label: "October holdout clean MAE per model and the blend" });
+    wrapBeat(wb, .66);
+    const wrapB = el("div", { style: "width:100%" }, [el("div", { class: "meta", text: "Average miss per load · sealed October", style: "font-size:.6875rem;margin-bottom:.4rem" }), wb]);
+    $("#v-model-b").replaceChildren(wrapB);
+  }
+  // results A: ladder; B: december
+  {
+    const isShip = n => n.startsWith(NAMES[CH]);
+    const lad = D.ladder.map(l => ({ label: l.name.replace("Baseline: median $/mile by equipment x distance", "Baseline: $/mile table").replace(" tuned", "") + (isShip(l.name) ? " · ships" : ""), value: l.mae, fill: isShip(l.name) ? C.lgb : /Baseline/.test(l.name) ? "none" : C.ink2, stroke: /Baseline/.test(l.name) ? C.ink : null, strong: isShip(l.name) }));
+    const hb = hbars({ w: W, data: lad, fmt: v => "$" + f1(v), rowH: W < 500 ? 34 : 46, labW: W < 500 ? 130 : 200, label: "Clean MAE on the sealed October holdout, baseline to blend" });
+    wrapBeat(hb, 0);
+    $("#v-res-a").replaceChildren(el("div", { style: "width:100%" }, [el("div", { class: "meta", text: "Average miss per load · October, never seen in tuning", style: "font-size:.6875rem;margin-bottom:.4rem" }), hb]));
+    const dec = D.december.map(d => ({ x: +d.date.slice(8, 10), y: d.predicted_rate, lo: d.p10, hi: d.p90 }));
+    const r = lines({ w: W, h: Math.round(W * .56), series: [{ name: "forecast", color: C.ink, points: dec, width: 3 }], band: dec, bandName: "P10–P90", xFmt: v => "Dec " + v, xTicks: [1, 8, 15, 22, 29].filter(v => v <= dec.length), yFmt: v => "$" + fInt(v), label: `Daily forecast for ${D.lane.pickup} to ${D.lane.delivery} in December, with the P10–P90 band`, rpad: W < 500 ? 62 : 76, xTip: v => `Dec ${v}, 2025` });
+    const gd = wrapBeat(r, .62);
+    txt(gd, r._X(dec[2].x), r._Y(dec[2].hi) - 12, "P10–P90 band", { class: "hnd", style: "font-size:18px" });
+    $("#v-res-b").replaceChildren(r);
+  }
+  // actionables: three numbered cards drawn as pasted notes
+  {
+    const acts = [
+      ["Ship it with a gate", `Weekly retrain behind the same forward holdout. ${NAMES[CH]} now; a challenger ships only if it wins forward.`],
+      ["Watch the bias, not just the error", `Alert when realized monthly bias passes ±2%. That is how the market trap would show up live.`],
+      ["Feed it better signals", `Lane history and real market signals such as tender rejections, always validated forward.`],
+    ];
+    const box = el("div", { style: "width:100%;display:grid;gap:clamp(.5rem,1.4vw,1rem)" });
+    acts.forEach(([h, p], i) => box.append(el("div", { class: "beat", "data-at": String(.02 + i * .1), style: `border:2px solid var(--ink);background:var(--paper-2);padding:clamp(.7rem,1.6vw,1.2rem) clamp(.8rem,1.8vw,1.4rem);transform:rotate(${[-.7, .5, -.3][i]}deg)` }, [
+      el("div", { style: "display:flex;gap:.8rem;align-items:baseline" }, [el("span", { class: "counter", style: "font-size:clamp(1.4rem,2.4vw,2.2rem)", text: String(i + 1) }), el("strong", { style: "font:900 clamp(1.1rem,1.9vw,1.6rem)/1.1 var(--f-display);letter-spacing:-.02em", text: h })]),
+      el("p", { style: "margin:.35rem 0 0;font-size:clamp(.88rem,1.15vw,1rem);color:var(--ink-2)", text: p }),
+    ])));
+    $("#v-act").replaceChildren(box);
+  }
+}
+
+// ========== SCROLL ENGINE ==========
+const stage = $("#stage"), track = $(".track"), chs = $$(".ch", stage), nav = $("#chapnav"), bignum = $("#bignum");
+const N = chs.length;
+let STATIC = REDUCE || PRINT, cur = -1;
+chs.forEach((c, i) => {
+  const b = el("button", { type: "button", text: (i ? String(i).padStart(2, "0") + " " : "") + c.dataset.name });
+  b.addEventListener("click", () => { const top = track.getBoundingClientRect().top + scrollY; scrollTo({ top: top + i * (track.offsetHeight - innerHeight) / N + 4, behavior: REDUCE ? "auto" : "smooth" }); });
+  nav.append(b);
+});
+function count(node) {
+  const key = node.dataset.count, end = F[key], fmt = FMT[node.dataset.fmt];
+  if (STATIC || node._done) { node.textContent = fmt(end); return; }
+  node._done = true; let k = 0; const steps = 12;
+  const tick = () => { k++; const v = end * (k / steps) ** .6; node.textContent = fmt(k >= steps ? end : (node.dataset.fmt === "int" ? Math.round(v) : v)); if (k < steps) setTimeout(tick, 45); };
+  tick();
+}
+function setBeats(ch, t) {
+  $$("[data-at]", ch).forEach(b => {
+    const on = t >= parseFloat(b.dataset.at);
+    if (on && !b.classList.contains("in")) { b.classList.add("in"); $$("[data-count]", b).forEach(count); }
+    else if (!on && b.classList.contains("in")) { b.classList.remove("in"); $$("[data-count]", b).forEach(n => n._done = false); }
+  });
+  // layered visuals swap (a -> b) when their b-beat fires
+  const L = $$(".viz > .layer", ch);
+  if (L.length === 2) {
+    const th = Math.min(...$$("[data-at]", L[1]).map(b => +b.dataset.at), 1);
+    const showB = t >= th - .02;
+    L[0].classList.toggle("off", showB); L[1].classList.toggle("off", !showB);
+  }
+}
+function go(i) {
+  if (i === cur) return;
+  chs.forEach((c, j) => {
+    c.classList.remove("out");
+    if (j === i) { c.classList.add("on"); c.classList.toggle("wipe", cur !== -1); c.removeAttribute("aria-hidden"); c.inert = false; }
+    else { if (j === cur) c.classList.add("out"); c.classList.remove("on"); c.setAttribute("aria-hidden", "true"); c.inert = true; }
+  });
+  const old = chs[cur]; if (old) setTimeout(() => old.classList.remove("out"), 320);
+  cur = i;
+  bignum.textContent = String(i).padStart(2, "0");
+  $$("button", nav).forEach((b, j) => { b.toggleAttribute("aria-current", j === i); if (j === i) b.setAttribute("aria-current", "step"); b.classList.toggle("done", j < i); });
+}
+function onScroll() {
+  if (STATIC) return;
+  const r = track.getBoundingClientRect(), span = track.offsetHeight - innerHeight;
+  const p = Math.min(Math.max(-r.top / span, 0), .99999) * N;
+  const i = Math.floor(p), t = p - i;
+  go(i);
+  chs.forEach((c, j) => setBeats(c, j < i ? 1 : j > i ? -1 : t));
+  // slow camera push, stepped like a low shutter
+  const q = Math.floor(t * 8) / 8;
+  $$(".camera", chs[i]).forEach(c => c.style.setProperty("--push", (1 + q * .035).toFixed(4)));
+}
+function setStatic(on) {
+  STATIC = on;
+  document.documentElement.classList.toggle("static", on);
+  if (on) { chs.forEach(c => { c.classList.add("on"); c.inert = false; c.removeAttribute("aria-hidden"); $$("[data-at]", c).forEach(b => b.classList.add("in")); $$("[data-count]", c).forEach(count); }); $$(".mk").forEach(n => n.parentElement.classList.add("mk-on")); }
+}
+let rafQ = false;
+addEventListener("scroll", () => { if (!rafQ) { rafQ = true; requestAnimationFrame(() => { rafQ = false; onScroll(); }); } }, { passive: true });
+let lastW = storyW();
+addEventListener("resize", () => { if (storyW() !== lastW) { lastW = storyW(); buildStory(); if (STATIC) setStatic(true); else { cur = -1; onScroll(); } } onScroll(); });
+addEventListener("beforeprint", () => { setStatic(true); renderAllZooms(900); });
+// marker boxes outside the story light up when seen
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.parentElement.classList.add("mk-on"); }), { threshold: .6 });
+
+// ========== FULL REPORT: zoomable sections ==========
+const ZW = () => Math.min(1100, Math.max(300, (document.querySelector(".zoom:not([hidden]) .zin")?.clientWidth || 760) - 2 * 18 - 30));
+const SECTIONS = [];
+function section(id, title, one, preview, build) { SECTIONS.push({ id, title, one, preview, build }); }
+
+// ---- 1. data
+section("data", "The data", `${fInt(P.shape.train[0])} labeled loads, ${fInt(P.shape.validation[0])} to forecast. Shape, every column's statistics and distribution, missing values, corrupted labels.`,
+  w => { const c = P.columns.find(x => x.name === "posted_rate"); return hist({ w, h: 110, edges: c.hist.edges, counts: c.hist.counts, xFmt: v => "$" + fInt(v), nTicks: 3, label: "Distribution of posted rates" }); },
+  (root, w) => {
+    const sh = P.shape;
+    root.append(zsec("Shape", `Train covers ${sh.train_dates[0]} to ${sh.train_dates[1]}; validation covers ${sh.val_dates[0]} to ${sh.val_dates[1]}. Every day is present.`, [
+      table(["File", "Rows", "Columns", "Dates", "Cities"], [
+        ["train_test.csv", fInt(sh.train[0]), sh.train[1], `${sh.train_dates[0]} → ${sh.train_dates[1]}`, sh.cities_tr],
+        ["validation.csv", fInt(sh.validation[0]), sh.validation[1], `${sh.val_dates[0]} → ${sh.val_dates[1]}`, sh.cities_va],
+      ]),
+      el("p", { class: "prose", text: `Columns: ${sh.columns.join(", ")}. ${fInt(sh.lanes_tr)} distinct lanes in training; ${D.unseen_lane_pct}% of validation lanes and ${D.new_city_pct}% of validation loads are new.` }),
+    ]));
+    const cols = P.columns;
+    root.append(zsec("Summary statistics", "describe() on the raw training file, before any cleaning. rate_per_mile is derived.", [
+      table(["Feature", "count", "mean", "std", "min", "25%", "50%", "75%", "max", "skew", "missing (train / val)", "negative"],
+        cols.map(c => [c.name, fInt(c.describe.count), fNum(c.describe.mean), fNum(c.describe.std), fNum(c.describe.min), fNum(c.describe["25%"]), fNum(c.describe["50%"]), fNum(c.describe["75%"]), fNum(c.describe.max), f2(c.skew), `${fInt(c.missing_tr)} / ${c.missing_va == null ? "n/a" : fInt(c.missing_va)}`, fInt(c.negative_tr)])),
+    ]));
+    const g = el("div", { class: "grid3" });
+    const sw = Math.max(260, (w - 40) / (w > 760 ? 3 : 1));
+    cols.forEach(c => g.append(fig(hist({ w: sw, h: Math.round(sw * .55), edges: c.hist.edges, counts: c.hist.counts, xFmt: v => fNum(v), nTicks: 3, label: `Distribution of ${c.name}`, unit: "loads" }), `${c.name}: ${c.note} Clipped to the 0.5–99.5 percentile range.`, el("strong", { text: c.name, style: "font:900 1.2rem var(--f-display)" }))));
+    root.append(zsec("Distributions per feature", "Hover any bar for its range and count.", [g]));
+    const eq = P.equipment;
+    root.append(zsec("Equipment mix", "Train and validation share the same mix, so no reweighting was needed.", [
+      el("div", { class: "grid2" }, [
+        fig(hbars({ w: Math.max(280, (w - 30) / (w > 760 ? 2 : 1)), data: eq.map(e => ({ label: e.k, value: e.tr / sh.train[0] * 100, color: EQC[e.k], tip: [{ value: fInt(e.tr), label: "loads" }] })), fmt: v => f1(v) + "%", label: "Equipment share in training" }), "Training"),
+        fig(hbars({ w: Math.max(280, (w - 30) / (w > 760 ? 2 : 1)), data: eq.map(e => ({ label: e.k, value: e.va / sh.validation[0] * 100, color: EQC[e.k], tip: [{ value: fInt(e.va), label: "loads" }] })), fmt: v => f1(v) + "%", label: "Equipment share in validation" }), "Validation"),
+      ]),
+    ]));
+    root.append(zsec("Missing values", "Per column, raw files.", [
+      table(["Column", "Missing in train", "Missing in validation"], P.missing.map(m => [m.col, fInt(m.tr), m.va == null ? "not in file" : fInt(m.va)])),
+    ]));
+    const [lo, hi] = D.label_band.map(Math.log2);
+    root.append(zsec("Corrupted labels", `Each load's price per mile divided by the median of its equipment and distance decile. Real prices sit in a tight bell near 1×; two separate clusters at roughly 0.2–0.45× and 2.5–4.5× are entry errors. Rows outside ${D.label_band[0]}×–${D.label_band[1]}× (${fInt(M.bad_labels_dropped)}, ${K.bad_pct}) are dropped from training only.`, [
+      fig(hist({ w, h: Math.round(Math.min(w * .4, 320)), edges: D.hist_edges, counts: D.hist_counts, log: true, color: (i, a, b) => (b <= lo + 1e-9 || a >= hi - 1e-9) ? C.bad : C.ink2, xFmt: v => (2 ** v >= 1 ? f1(2 ** v) : f2(2 ** v)) + "×", xTicks: [-3, -2, -1, 0, 1, 2, 3], label: "Ratio histogram, log count scale", unit: "loads" }), "Bar height on a log scale so the small clusters are visible. Red = flagged."),
+      fig(gbars({ w, h: 220, groups: P.bad_by_month.map(b => MON[b.m - 1]), series: [{ name: "flagged", color: C.bad, values: P.bad_by_month.map(b => b.pct) }], yFmt: v => f1(v) + "%", tipFmt: v => f2(v) + "%", label: "Share of flagged labels by month" }), "The flagged share is flat across months: noise in entry, not a regime change."),
+    ]));
+    root.append(zsec("Volume and price by month", "Roughly the same number of loads every month; the median price per mile drifts a few percent.", [
+      fig(lines({ w, h: Math.round(Math.min(w * .38, 300)), series: [{ name: "median $/mile", color: C.ink, points: P.monthly.map(x => ({ x: x.m, y: x.rpm })), dots: true }], xFmt: v => MON[v - 1], xTicks: P.monthly.map(x => x.m), yFmt: v => "$" + f2(v), label: "Median price per mile by month" }), "Hover for each month's value."),
+      table(["Month", ...P.monthly.map(x => MON[x.m - 1])], [["Loads", ...P.monthly.map(x => fInt(x.n))], ["Median $/mi", ...P.monthly.map(x => "$" + f2(x.rpm))]]),
+    ]));
+    root.append(zsec("Cities", `${P.cities.filter(c => !c.tr).length} cities exist only in validation (red, sized by their Nov–Dec loads).`, [fig(cityMap(Math.min(w, 820), { label: "Cities, validation-only in red" }), "Coordinates as given in the files; positions are not to map scale.")]));
+  });
+
+// ---- 2. pre-processing
+section("prep", "Pre-processing", "What was broken, what was fixed, and which features the model gets. Every rule comes from a finding, not a habit.",
+  w => { const [lo, hi] = D.label_band.map(Math.log2); return hist({ w, h: 110, edges: D.hist_edges, counts: D.hist_counts, log: true, color: (i, a, b) => (b <= lo + 1e-9 || a >= hi - 1e-9) ? C.bad : C.ink2, xFmt: v => f1(2 ** v) + "×", xTicks: [-2, 0, 2], label: "Corrupted labels in red" }); },
+  (root, w) => {
+    root.append(zsec("Issues found and fixes", "Counts are computed live from the raw files.", [
+      table(["Issue", "Rows", "Fix"], D.issues.map(i => [i.issue, fInt(i.rows), i.fix]), { left: [0, 2] }),
+    ]));
+    root.append(zsec("Pipeline", "The same functions run for training, the holdout and the forecast.", [
+      el("ol", { class: "prose" }, [
+        el("li", { html: "<b>clean_inputs</b>: absolute weights with a sign-flip flag, missing-weight flag, missing-market flag. Never reads the target." }),
+        el("li", { html: `<b>flag_bad_labels</b>: price per mile against its equipment × distance-decile median; outside ${D.label_band[0]}×–${D.label_band[1]}× is flagged. Used to drop rows from training only.` }),
+        el("li", { html: "<b>features</b>: geography as coordinates, deltas, bearing, crow-fly miles and circuity; equipment code; weight; quote signal; day of week, weekend and distance to the nearest holiday." }),
+        el("li", { html: "<b>target</b>: log(price per mile). Errors become relative and variance stabilizes; predictions convert back to dollars." }),
+      ]),
+    ]));
+    const ex = { market_index: "market trap", mi_day: "market trap", mi_day_dev: "market trap", mi_7d: "market trap", market_index_missing: "market trap" };
+    root.append(zsec("Features", `${D.features.filter(f => f.in_model).length} go into the model; ${D.features.filter(f => !f.in_model).length} market features are built for diagnostics and kept out.`, [
+      table(["Feature", "Used by the model", "Why not"], D.features.map(f => [f.name, f.in_model ? "yes" : "no", f.in_model ? "" : ex[f.name] || ""])),
+      fig(hbars({ w: Math.min(w, 760), data: D.importance.map(i => ({ label: i.name, value: i.pct, color: C.lgb })), fmt: v => f1(v) + "%", rowH: 28, label: "Final LightGBM gain importance, top 12" }), "Share of total split gain in the final LightGBM. Geography and distance dominate; the quote signal adds real information."),
+    ]));
+    const t = D.trap, mo = Object.keys(t.with_market.bias_pct_by_month);
+    root.append(zsec("The market trap", "In-sample, the daily market index tracks rate swings. Forward in time it under-prices every month it is used. Same LightGBM, same folds; only the market features change.", [
+      el("div", { class: "grid2" }, [
+        fig(gbars({ w: Math.max(280, (w - 30) / (w > 760 ? 2 : 1)), h: 240, groups: mo.map(m => MON[m - 1]), series: [{ name: "with market", color: C.bad, values: mo.map(m => t.with_market.bias_pct_by_month[m]) }, { name: "without", color: C.ink, values: mo.map(m => t.without_market.bias_pct_by_month[m]) }], min: Math.min(...mo.map(m => t.with_market.bias_pct_by_month[m])) * 1.15, max: .5, yFmt: v => f1(v) + "%", tipFmt: v => f2(v) + "%", label: "Monthly bias, forward CV" }), "Mean signed error per test month (negative = under-priced).", legend([{ name: "with market features", color: C.bad }, { name: "without", color: C.ink }])),
+        fig(lines({ w: Math.max(280, (w - 30) / (w > 760 ? 2 : 1)), h: 240, series: [{ name: "market", color: C.bad, points: Object.keys(t.monthly.market_index).map(k => ({ x: +k, y: t.monthly.market_index[k] / t.monthly.market_index["1"] * 100 })) }, { name: "$/mile", color: C.ink, points: Object.keys(t.monthly.rpm).map(k => ({ x: +k, y: t.monthly.rpm[k] / t.monthly.rpm["1"] * 100 })) }], xFmt: v => MON[v - 1][0], xTicks: Object.keys(t.monthly.rpm).map(Number), yFmt: v => fInt(v), ref: 100, label: "Indexed monthly levels" }), "Both indexed to January = 100. The index swings far more than prices."),
+      ]),
+      table(["Variant (forward CV)", "Clean MAE", "Mean bias Aug–Oct"], [
+        ["With market features", fUsd(t.with_market.clean_MAE, 2), K.trap_bias + "%"],
+        { cells: ["Without (shipped)", fUsd(t.without_market.clean_MAE, 2), f1(["8", "9", "10"].map(k => t.without_market.bias_pct_by_month[k]).reduce((a, b) => a + b, 0) / 3).replace("-", "−") + "%"], _win: true },
+      ]),
+    ]));
+  });
+
+// ---- 3. training
+section("train", "Training", "Three gradient-boosted models, forward-in-time folds, Optuna trials per model, score per fold, and how the blend was weighted.",
+  w => { const pts = D.trials.lgb.points; const r = svgRoot(w, 110, "Optuna trials, LightGBM"); const vs = pts.map(p => p.v).sort((a, b) => a - b); const ymax = vs[Math.floor(vs.length * .9)]; const X = lin(0, Math.max(...pts.map(p => p.i)), 6, w - 6), Y = lin(Math.min(...vs), ymax, 100, 8); pts.forEach(p => s("circle", { cx: X(p.i), cy: Y(Math.min(p.v, ymax)), r: 3, fill: C.lgb, opacity: .7 }, r)); let b = Infinity; const d = pts.map(p => { b = Math.min(b, p.v); return `${X(p.i)} ${Y(b)}`; }); s("path", { d: "M" + d.join(" L"), fill: "none", stroke: C.ink, "stroke-width": 2 }, r); return r; },
+  (root, w) => {
+    root.append(zsec("Validation scheme", "Never shuffled. Each tuning fold trains on the past and tests on the next two months; October is a holdout tuning never touches; the final fit uses every clean month.", [
+      fig(planViz(Math.min(w, 900), false), "Hatched = training window; blue = test months; red = the sealed October holdout; dashed = the forecast. Early stopping inside each fold uses the last 30 days of its own training window."),
+    ]));
+    const names = ["lgb", "xgb", "cat"];
+    const HP = {
+      objective: "Loss being minimized. Huber is robust to outliers; plain L2 is fine once labels are clean.",
+      learning_rate: "How far each new tree moves the prediction. Smaller is steadier but needs more trees.",
+      num_leaves: "Max leaves per tree (LightGBM grows leaf-wise). More leaves = more complex interactions.",
+      min_child_samples: "Minimum loads in a leaf. Stops leaves that describe a handful of rows.",
+      min_child_weight: "Minimum summed hessian in a child (XGBoost's version of a minimum leaf size).",
+      max_depth: "Max tree depth (XGBoost grows level by level).",
+      depth: "Depth of CatBoost's symmetric trees: every node at a level uses the same split.",
+      subsample: "Share of rows sampled per tree. Adds randomness, reduces overfitting.",
+      colsample_bytree: "Share of features sampled per tree.",
+      reg_lambda: "L2 penalty on leaf values.", reg_alpha: "L1 penalty on leaf values.", l2_leaf_reg: "L2 penalty on leaf values (CatBoost).",
+      min_split_gain: "Minimum loss reduction to keep a split.", gamma: "Minimum loss reduction to keep a split (XGBoost).",
+      random_strength: "Noise added to split scores; makes CatBoost's choices less greedy.",
+      bagging_temperature: "Strength of CatBoost's Bayesian row resampling. 0 = no resampling.",
+      border_count: "Number of bins each numeric feature is cut into.",
+    };
+    const GROW = { lgb: "Grows leaf-wise: always splits the leaf with the largest gain.", xgb: "Grows level-wise (depth-wise), with second-order gradients.", cat: "Grows symmetric (oblivious) trees: one split per level, very regular." };
+    const cards = el("div", { class: "grid3" });
+    names.forEach(n => {
+      const b = D.best[n], tr = D.trials[n];
+      const win = CH === n || (CH === "blend" && M.blend_weights[n] === Math.max(...names.map(k => M.blend_weights[k])));
+      const params = Object.entries(b.params || {});
+      cards.append(el("div", { class: "mcard", style: win ? "background:rgba(55,189,248,.18)" : "" }, [
+        el("h4", {}, [el("span", { class: "swatch", style: `background:${C[n]}` }), document.createTextNode(NAMES[n])]),
+        el("div", { style: "font-size:.85rem;color:var(--ink-2);margin-bottom:.5rem", text: GROW[n] }),
+        ...[["Best CV clean MAE", fUsd(b.cv_clean_MAE, 2)], ["Out-of-fold MAE", fUsd(M.oof_MAE[n], 2)], ["October holdout MAE", fUsd(HO[n].clean.MAE, 2)], ["Trials: complete / pruned / total", `${tr.points.length} / ${tr.pruned} / ${tr.total}`], ["Trees (best trial)", fInt(b.rounds)], ["Blend weight", Math.round(M.blend_weights[n] * 100) + "%"]].map(([k, v]) => el("div", { class: "k" }, [el("span", { text: k }), el("b", { text: v })])),
+        el("dl", {}, params.flatMap(([k, v]) => [el("dt", { text: `${k} = ${typeof v === "number" ? (Math.abs(v) < .01 && v !== 0 ? v.toExponential(2) : Number.isInteger(v) ? v : v.toFixed(3)) : v}` }), el("dd", { text: HP[k] || "" })])),
+      ]));
+    });
+    root.append(zsec("The three models, side by side", "Tuned separately with the same folds and features. Shaded card = the model that ships (or that the blend leans on).", [cards]));
+    // optuna histories, shared y
+    const allV = names.flatMap(n => D.trials[n].points.map(p => p.v)).sort((a, b) => a - b);
+    const ymin = allV[0] * .97, ymax = allV[Math.floor(allV.length * .92)] * 1.02;
+    const og = el("div", { class: "grid3" });
+    const sw = Math.max(260, (w - 40) / (w > 760 ? 3 : 1));
+    names.forEach(n => {
+      const pts = D.trials[n].points, h = Math.round(sw * .7), m = { t: 10, r: 8, b: 26, l: 40 };
+      const r = svgRoot(sw, h, `Optuna trial history for ${NAMES[n]}`);
+      const X = lin(0, Math.max(1, ...pts.map(p => p.i), ...(D.trials[n].pruned_pts || []).map(p => p.i)), m.l, sw - m.r), Y = lin(ymin, ymax, h - m.b, m.t);
+      for (const t of niceTicks(ymin, ymax, 4)) { s("line", { class: "gridl", x1: m.l, x2: sw - m.r, y1: Y(t), y2: Y(t) }, r); txt(r, m.l - 5, Y(t) + 4, "$" + fInt(t), { "text-anchor": "end", style: "font-size:11px" }); }
+      s("line", { class: "axis", x1: m.l, x2: sw - m.r, y1: h - m.b, y2: h - m.b }, r);
+      (D.trials[n].pruned_pts || []).forEach(p => { const c = s("circle", { cx: X(p.i), cy: Y(Math.min(Math.max(p.v, ymin), ymax)), r: 4, fill: "none", stroke: C.ink2, "stroke-width": 1.2, opacity: .45 }, r); tipOn(c, () => [{ head: `Trial ${p.i} · pruned after fold ${p.k + 1}` }, { value: fUsd(p.v, 2), label: "running mean MAE" }]); });
+      pts.forEach(p => { const c = s("circle", { cx: X(p.i), cy: Y(Math.min(p.v, ymax)), r: 4, fill: C[n], stroke: C.paper, "stroke-width": 1.5, opacity: p.v > ymax ? .4 : .9 }, r); tipOn(c, () => [{ head: `Trial ${p.i}${p.i === D.trials[n].best ? " · best" : ""}` }, { value: fUsd(p.v, 2), label: "mean clean MAE, 3 folds", color: C[n] }, ...p.f.map((v, k) => ({ value: fUsd(v, 2), label: `running mean after fold ${k + 1}` })), ...Object.entries(p.p).slice(0, 4).map(([k, v]) => ({ value: String(v), label: k }))]); });
+      let best = Infinity; const d = pts.slice().sort((a, b) => a.i - b.i).map(p => { best = Math.min(best, p.v); return `${X(p.i).toFixed(1)} ${Y(best).toFixed(1)}`; });
+      if (d.length) s("path", { d: "M" + d.join(" L"), fill: "none", stroke: C.ink, "stroke-width": 2, "stroke-linejoin": "round" }, r);
+      txt(r, sw - m.r, h - 6, "trial →", { "text-anchor": "end", class: "lbl" });
+      og.append(fig(r, `${pts.length} complete (filled), ${D.trials[n].pruned} pruned (hollow). Line = best so far. Shared y axis; slow outliers clipped to the top.`, el("strong", { style: "font:900 1.2rem var(--f-display)" }, [el("span", { class: "swatch", style: `background:${C[n]}` }), document.createTextNode(NAMES[n])])));
+    });
+    root.append(zsec("Optuna trials", "TPE sampler (multivariate, 12 random start-up trials) with a median pruner: a trial that is worse than the median after a fold stops early. Hover any dot for its folds and parameters.", [og]));
+    // per fold
+    const Fd = D.folds, groups = Fd.folds.map((f, i) => `Fold ${i + 1}\ntest ${MON[monthOf(f.test.slice(0, 10)) - 1]}–${MON[monthOf(f.test.slice(-10)) - 1]}`);
+    const ser = [...names, ...(Fd.blend ? ["blend"] : [])].map(n => ({ name: NAMES[n], color: n === "blend" ? C.ink : C[n], values: Fd[n] || [] }));
+    root.append(zsec("Score per fold", Fd.source === "train" ? "Clean MAE of each tuned model on each tuning fold's test months (out-of-fold predictions from src.train)." : "Clean MAE per tuning fold for each model's best Optuna trial (recovered from the running means Optuna stores per fold). Re-running src.train saves the out-of-fold version.", [
+      fig(gbars({ w, h: Math.round(Math.min(w * .42, 320)), groups, series: ser, yFmt: v => "$" + fInt(v), tipFmt: v => fUsd(v, 2), valLabels: w > 700, label: "Clean MAE per fold and model" }), "Later folds test on later months; differences between folds are as informative as the averages.", legend(ser.map(x => ({ name: x.name, color: x.color })))),
+      table(["Model", ...Fd.folds.map((f, i) => `Fold ${i + 1}`), "Mean"], ser.map(x => [x.name, ...x.values.map(v => fUsd(v, 2)), fUsd(x.values.reduce((a, b) => a + b, 0) / x.values.length, 2)])),
+    ]));
+    root.append(zsec("Blend, and which model ships", `Blend weights come from a 5%-step grid over the simplex, minimizing out-of-fold MAE in dollars. The blend ships only if it beats the best single model on both the out-of-fold folds and the October holdout; otherwise the simpler model ships. Result: ${NAMES[CH]}.`, [
+      table(["Model", "Blend weight", "Out-of-fold MAE", "Holdout clean MAE", "Ships"], [...names, "blend"].map(n => ({ cells: [NAMES[n], n === "blend" ? "100%" : Math.round(M.blend_weights[n] * 100) + "%", fUsd(M.oof_MAE[n], 2), fUsd(HO[n].clean.MAE, 2), n === CH ? "yes" : ""], _win: n === CH }))),
+    ]));
+    const exps = D.experiments.filter(e => e.clean != null && !e.broken);
+    root.append(zsec("Experiment log", "One change per experiment, forward CV on Jul–Oct test months (before tuning). Lower is better.", [
+      fig(hbars({ w: Math.min(w, 900), data: exps.slice().sort((a, b) => a.clean - b.clean).map(e => ({ label: e.tag, value: e.clean, color: /no_market|l2_no/.test(e.tag) ? C.lgb : /keep_bad|default|monotone|mi_row/.test(e.tag) ? C.bad : C.ink2, tip: [{ value: e.note, label: "" }, { value: fUsd(e.all, 2), label: "all-rows MAE" }] })), fmt: v => "$" + f1(v), rowH: 28, labW: Math.min(220, w * .42), label: "Experiment ladder by clean MAE" }), `Blue = variants without market features; red = variants that keep market features or the corrupted labels. ${D.experiments.filter(e => e.broken).length ? D.experiments.filter(e => e.broken).map(e => e.tag).join(", ") + " diverged with default settings and are left out." : ""}`),
+    ]));
+    root.append(zsec("Metrics, in plain words", "", [el("dl", { class: "glossary" }, [
+      ["MAE", "Average absolute miss per load, in dollars. The headline number: a pricing desk thinks in dollars."],
+      ["RMSE", "Like MAE but squares errors first, so big misses weigh more."],
+      ["MAPE", "Average miss as a percent of the true price. Treats a $300 and a $5,000 load fairly."],
+      ["R²", "Share of the price variance the model explains. 1.0 is perfect."],
+      ["Clean vs all rows", "Clean drops the corrupted labels from scoring; all-rows keeps them. No model can predict a typo, so both are reported."],
+      ["Out-of-fold (OOF)", "Predictions on the tuning folds' test months from models that never trained on them. Used to weight the blend."],
+      ["P10–P90 coverage", "Share of October loads whose true price fell between the 10th and 90th percentile predictions. 80% is the target."],
+      ["Pruned trial", "An Optuna trial stopped after a fold because it was already worse than the median."],
+    ].flatMap(([a, b]) => [el("dt", { text: a }), el("dd", { text: b })]))]));
+  });
+
+// ---- 4. results
+section("results", "Results", `${NAMES[CH]} ships, chosen over a blend and two challengers: clean MAE ${fUsd(blend.MAE, 2)} on the sealed October, ${K.vs_base}% below baseline. Holdout table, predicted vs actual, error by segment, and the December chart.`,
+  w => { const r = svgRoot(w, 110, "Predicted versus actual"); const pts = D.scatter.filter(p => !p.b); const mx = Math.max(...pts.map(p => p.a)); const X = lin(0, mx, 6, w - 6), Y = lin(0, mx, 104, 6); s("line", { x1: X(0), y1: Y(0), x2: X(mx), y2: Y(mx), stroke: C.ink, "stroke-width": 1, "stroke-dasharray": "3 3" }, r); pts.slice(0, 500).forEach(p => s("circle", { cx: X(p.a), cy: Y(p.p), r: 1.8, fill: C.lgb, opacity: .6 }, r)); return r; },
+  (root, w) => {
+    const keys = ["baseline", "lgb", "xgb", "cat", "blend"];
+    root.append(zsec("October holdout", "Trained on January–September, scored once on October. Corrupted rows included in the all-rows columns.", [
+      table(["Model", "MAE", "RMSE", "MAPE", "R²", "MAE (all rows)", "MAPE (all rows)"], keys.map(k => ({ cells: [NAMES[k] + (k === CH ? " (ships)" : ""), fUsd(HO[k].clean.MAE, 2), fUsd(HO[k].clean.RMSE, 2), f2(HO[k].clean.MAPE) + "%", Number(HO[k].clean.R2).toFixed(3), fUsd(HO[k].all_rows.MAE, 2), f2(HO[k].all_rows.MAPE) + "%"], _win: k === CH }))),
+      el("p", { class: "prose", text: `P10–P90 coverage on October: ${f1(M.holdout_p10_p90_coverage * 100)}% (target 80%). Median absolute percent error ${D.ape_median}%, 90th percentile ${D.ape_p90}%.` }),
+    ]));
+    // scatter
+    {
+      const pts = D.scatter, mx = Math.max(...pts.filter(p => !p.b).map(p => Math.max(p.a, p.p))) * 1.02, h = Math.round(Math.min(w * .62, 560)), m = { t: 10, r: 10, b: 32, l: 56 };
+      const r = svgRoot(w, h, "Predicted versus actual price on the October holdout");
+      const X = lin(0, mx, m.l, w - m.r), Y = lin(0, mx, h - m.b, m.t);
+      for (const t of niceTicks(0, mx, 5)) { s("line", { class: "gridl", x1: m.l, x2: w - m.r, y1: Y(t), y2: Y(t) }, r); txt(r, m.l - 6, Y(t) + 4, "$" + fInt(t), { "text-anchor": "end" }); txt(r, X(t), h - m.b + 18, "$" + fInt(t), { "text-anchor": "middle" }); }
+      s("line", { x1: X(0), y1: Y(0), x2: X(mx), y2: Y(mx), stroke: C.ink, "stroke-width": 1.2, "stroke-dasharray": "4 4" }, r);
+      const vis = pts.filter(p => p.a <= mx * 1.0 && p.p <= mx);
+      vis.forEach(p => s("circle", { cx: X(p.a), cy: Y(p.p), r: p.b ? 4 : 2.6, fill: p.b ? C.bad : C.lgb, opacity: p.b ? .9 : .5, stroke: p.b ? C.paper : "none", "stroke-width": 1 }, r));
+      const off = pts.filter(p => p.a > mx).length;
+      txt(r, m.l + 8, m.t + 14, "predicted ↑", { class: "lbl" }); txt(r, w - m.r, h - m.b - 8, "actual →", { class: "lbl", "text-anchor": "end" });
+      const hit = s("rect", { class: "hit", x: m.l, y: m.t, width: w - m.l - m.r, height: h - m.t - m.b }, r);
+      const ring = s("circle", { r: 7, fill: "none", stroke: C.ink, "stroke-width": 2, opacity: 0 }, r);
+      hit.addEventListener("pointermove", e => {
+        const pt = r.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const L = pt.matrixTransform(r.getScreenCTM().inverse());
+        let best = null, bd = 1e9; for (const p of vis) { const d = (X(p.a) - L.x) ** 2 + (Y(p.p) - L.y) ** 2; if (d < bd) { bd = d; best = p; } }
+        if (!best || bd > 900) { ring.setAttribute("opacity", 0); hideTip(); return; }
+        ring.setAttribute("cx", X(best.a)); ring.setAttribute("cy", Y(best.p)); ring.setAttribute("opacity", 1);
+        showTip(e, [{ head: best.l + (best.b ? " · corrupted label" : "") }, { value: fUsd(best.p), label: "predicted", color: best.b ? C.bad : C.lgb }, { value: fUsd(best.a), label: "posted" }, { value: `${fInt(best.d)} mi · ${{ D: "Dry Van", R: "Reefer", F: "Flatbed" }[best.e] || best.e}`, label: "" }]);
+      });
+      hit.addEventListener("pointerleave", () => { ring.setAttribute("opacity", 0); hideTip(); });
+      root.append(zsec("Predicted vs actual", `A random sample of ${fInt(pts.filter(p => !p.b).length)} clean October loads (blue) plus every corrupted one (red). Points on the dashed line are perfect.`, [
+        fig(r, `Red points far from the line are the typos: the model prices the load correctly and the label is wrong.${off ? ` ${off} corrupted labels above the axis range are not drawn.` : ""}`, legend([{ name: "clean load", color: C.lgb }, { name: "corrupted label", color: C.bad }])),
+      ]));
+    }
+    root.append(zsec("Size of the misses", "", [
+      fig(hist({ w, h: Math.round(Math.min(w * .32, 240)), edges: D.ape_edges, counts: D.ape_hist, xFmt: v => f1(v) + "%", color: () => C.lgb, label: "Absolute percent error, clean October loads", unit: "loads" }), `Absolute percent error per clean load, clipped at 20%. Median ${D.ape_median}%, 90th percentile ${D.ape_p90}%.`),
+    ]));
+    const segs = D.segments.slice().sort((a, b) => dist(a.segment) - dist(b.segment));
+    const half = Math.max(280, (w - 30) / (w > 760 ? 2 : 1));
+    root.append(zsec("Error by segment", `${NAMES[CH]}, clean October loads. Dollar error grows with distance; percent error stays flat, which is what a relative target should do.`, [
+      el("div", { class: "grid2" }, [
+        fig(gbars({ w: half, h: 240, groups: segs.map(s2 => s2.segment.replace("(", "").replace("]", "").replace(", 9999", "+").replace(", ", "–")), series: [{ name: "MAE", color: C.lgb, values: segs.map(s2 => s2.MAE) }], yFmt: v => "$" + fInt(v), tipFmt: v => fUsd(v, 2), valLabels: true, label: "MAE by distance band" }), "MAE by distance band (miles)."),
+        fig(gbars({ w: half, h: 240, groups: segs.map(s2 => s2.segment.replace("(", "").replace("]", "").replace(", 9999", "+").replace(", ", "–")), series: [{ name: "MAPE", color: C.ink2, values: segs.map(s2 => s2.MAPE) }], yFmt: v => f1(v) + "%", tipFmt: v => f2(v) + "%", valLabels: true, min: 0, label: "MAPE by distance band" }), "MAPE by distance band."),
+      ]),
+      table(["Segment", "Loads", "MAE", "MAPE"], [...D.seg_equipment, ...segs, ...(D.seg_dow || []).map(d => ({ ...d, segment: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][+d.segment] || d.segment }))].map(s2 => [s2.segment, fInt(s2.n), fUsd(s2.MAE, 2), f2(s2.MAPE) + "%"])),
+    ]));
+    root.append(zsec("Bias by day", "Mean signed log error per October day, in percent. A drifting market would show up here as a slope.", [
+      fig(lines({ w, h: Math.round(Math.min(w * .3, 240)), series: [{ name: "bias", color: C.ink, points: D.bias_by_day.map(b => ({ x: +b.d.slice(8, 10), y: b.v })), label: false }], ref: 0, xFmt: v => "Oct " + v, xTicks: [1, 8, 15, 22, 29], yFmt: v => f1(v) + "%", label: "Daily bias on October" }), "Zero line dashed."),
+    ]));
+    const dec = D.december.map(d => ({ x: +d.date.slice(8, 10), y: d.predicted_rate, lo: d.p10, hi: d.p90 }));
+    root.append(zsec("The December chart", `${D.lane.pickup} → ${D.lane.delivery}, ${fInt(D.lane.distance)} mi, ${D.lane.equipment}, ${fInt(D.lane.weight)} lb. These rows ship without market_index, quote_signal or coordinates: coordinates come from the city table and quote_signal is set to its December median, so the chart isolates the date effect.`, [
+      fig(lines({ w, h: Math.round(Math.min(w * .4, 320)), series: [{ name: "forecast", color: C.ink, points: dec, width: 2.6 }], band: dec, bandName: "P10–P90", xFmt: v => "Dec " + v, xTicks: [1, 8, 15, 22, 29], yFmt: v => "$" + fInt(v), xTip: v => `Dec ${v}, 2025`, label: "December forecast with P10–P90 band" }), `Range ${fUsd(M.december_range[0], 2)} to ${fUsd(M.december_range[1], 2)}. Band from LightGBM quantile models; its coverage was checked on October.`),
+      D.png ? el("figure", { class: "fig pngfig" }, [el("img", { src: "data:image/png;base64," + D.png, alt: "December chart produced by the provided score.py", loading: "lazy" }), el("figcaption", { text: "scorer_results/candidate_december.png, as produced by the provided score.py." })]) : null,
+    ]));
+    const vs = M.validation_prediction_summary;
+    root.append(zsec("The submission", "validation_predictions.csv: one prediction per validation load, in template order.", [
+      table(["count", "mean", "std", "min", "25%", "50%", "75%", "max"], [[fInt(vs.count), fUsd(vs.mean, 2), fUsd(vs.std, 2), fUsd(vs.min, 2), fUsd(vs["25%"], 2), fUsd(vs["50%"], 2), fUsd(vs["75%"], 2), fUsd(vs.max, 2)]]),
+    ]));
+  });
+
+// ---- 5. tests & checks
+section("tests", "Tests & checks", D.tests ? `${D.tests.cases.filter(c => c.status === "passed").length} of ${D.tests.cases.length} automated tests pass: data contract, leakage, folds, submission format.` : "Leakage, fold and submission checks.",
+  w => { const cs = D.tests?.cases || []; const r = svgRoot(w, 110, "Test results"); const n = cs.length || 1, cw = Math.min(34, (w - 12) / n - 4); cs.forEach((c, i) => { const x = 6 + i * (cw + 4); s("rect", { x, y: 28, width: cw, height: cw, rx: 2, fill: c.status === "passed" ? C.ink : c.status === "skipped" ? "none" : C.bad, stroke: C.ink, "stroke-width": 1.5 }, r); s("path", { d: `M${x + cw * .25} ${28 + cw * .52} l${cw * .17} ${cw * .17} l${cw * .33} ${-cw * .36}`, fill: "none", stroke: C.paper, "stroke-width": 2.2, "stroke-linecap": "round" }, r); }); txt(r, 6, 100, `${cs.filter(c => c.status === "passed").length}/${cs.length} passed`, { class: "big", style: "font-size:20px" }); return r; },
+  (root, w) => {
+    const human = n => n.replace(/^test_/, "").replace(/\[.*\]$/, m => ` (${m.slice(1, -1)})`).replace(/_/g, " ");
+    root.append(zsec("Automated tests", D.tests ? `pytest, run ${D.tests.when.replace("T", " ")}. tests/test_pipeline.py.` : "Run pytest --junitxml=outputs/pytest.xml to list them here.", [
+      D.tests ? table(["Test", "Result", "Time"], D.tests.cases.map(c => [human(c.name), el("span", { class: "pill " + (c.status === "passed" ? "ok" : c.status === "skipped" ? "sk" : "no"), text: c.status }), c.time.toFixed(3) + " s"]), { left: [0] }) : null,
+    ]));
+    root.append(zsec("Validation rules", "What the tests and the pipeline enforce.", [el("ul", { class: "prose" }, [
+      "Every fold trains strictly before it tests; nothing is shuffled.",
+      "No tuning fold reaches October; the holdout is scored once.",
+      "The model's feature list contains no target, no city names, no load ids, no dates and no market features.",
+      "Cleaning never changes posted_rate; corrupted labels are removed from training only and always counted in the all-rows score.",
+      "The rolling market mean only looks backward (kept for diagnostics).",
+      "The target transform round-trips exactly to dollars.",
+      "The submission matches the template: same ids, same order, positive and finite predictions; the December file keeps its shape.",
+      `The P10–P90 band was checked on October: ${f1(M.holdout_p10_p90_coverage * 100)}% coverage.`,
+    ].map(t => el("li", { text: t })))]));
+  });
+
+// ---- 6. actionables
+section("act", "Actionables", "How this goes to production at Spotter, what to watch, and what would make it better.",
+  w => { const r = svgRoot(w, 110, "Roadmap"); ["ship", "watch", "improve"].forEach((t, i) => { const x = 8 + i * (w - 16) / 3; s("rect", { x, y: 26, width: (w - 16) / 3 - 8, height: 52, rx: 2, fill: i === 0 ? C.blue : "none", stroke: C.ink, "stroke-width": 1.5, transform: `rotate(${[-1, .8, -.5][i]} ${x} 40)` }, r); txt(r, x + 8, 58, t, { class: "big", style: `font-size:${w < 320 ? 15 : 20}px` }); }); return r; },
+  (root, w) => {
+    const blocks = [
+      ["Ship", [
+        "One feature function shared by training and serving, so the model sees the same columns live.",
+        `Retrain weekly. Gate each release on the same forward holdout; ship only if it beats the live model.`,
+        CH === "blend" ? `Today: the blend (LightGBM ${Math.round(M.blend_weights.lgb * 100)}%), with the best single model as the fallback.` : `Today: ${NAMES[CH]} alone, with the blend kept as a challenger that must beat it on the next holdout.`,
+      ]],
+      ["Watch", [
+        "Input drift on distance, weight, equipment mix and the quote signal.",
+        "Realized monthly bias, with an alert at ±2%: that is how the market trap would show up live.",
+        "The same data checks at ingest: sign-flipped weights, missing values, prices far outside their segment.",
+      ]],
+      ["Improve", [
+        "Lagged lane history: what this lane cost last week and last month.",
+        "Real market signals such as tender rejections, always validated forward before they ship.",
+        `CatBoost ran ${D.trials.cat.points.length} complete trials against ${D.trials.lgb.points.length} for LightGBM; a longer search could change which model ships.`,
+      ]],
+    ];
+    const g = el("div", { class: "grid3" });
+    blocks.forEach(([h, items], i) => g.append(el("div", { class: "mcard", style: i === 0 ? "background:rgba(55,189,248,.18)" : "" }, [el("h4", { text: h }), el("ul", { style: "padding-left:1.1rem;margin:.6rem 0 0" }, items.map(t => el("li", { text: t, style: "margin:.4rem 0;font-size:.92rem" })))])));
+    root.append(zsec("Plan", "", [g]));
+    root.append(zsec("Limits, stated plainly", "", [el("ul", { class: "prose" }, [
+      `No model predicts a typo: on all October rows the shipped model's MAE is ${fUsd(HO[CH].all_rows.MAE, 2)} against ${fUsd(blend.MAE, 2)} on clean rows. Catching bad prices at ingest is worth more than another model.`,
+      "The December chart rows lack market and quote data, so the chart shows the date effect with the quote signal held at its December median.",
+      "Two months of forecast from ten months of history: no full year to learn holiday seasonality from.",
+    ].map(t => el("li", { text: t })))]));
+  });
+
+function zsec(title, sub, kids) { return el("section", { class: "zsec" }, [el("h3", { text: title }), sub ? el("p", { class: "sub", text: sub }) : null, ...kids.filter(Boolean)]); }
+
+const zlist = $("#zlist"), zooms = $("#zooms");
+const closeIcon = () => { const r = s("svg", { width: 14, height: 14, viewBox: "0 0 14 14", "aria-hidden": "true" }); s("path", { d: "M2 2l10 10M12 2L2 12", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round" }, r); return r; };
+SECTIONS.forEach((sec, i) => {
+  const btn = el("button", { class: "zrow", type: "button", "aria-haspopup": "dialog", "aria-controls": "z-" + sec.id, "data-z": sec.id });
+  const prev = el("div", { class: "prev", "aria-hidden": "true" });
+  prev.append(sec.preview(280));
+  const go = s("svg", { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true" }); s("path", { d: "M3 13L13 3M6 3h7v7", fill: "none", stroke: C.ink, "stroke-width": 2.2, "stroke-linecap": "round" }, go);
+  btn.append(el("span", { class: "n", text: String(i + 1).padStart(2, "0") }), el("div", {}, [el("h3", {}, el("mark", { text: sec.title })), el("p", { text: sec.one })]), prev, el("span", { class: "go" }, go));
+  btn.addEventListener("click", () => openZoom(sec.id, btn));
+  zlist.append(el("li", {}, btn));
+  const panel = el("div", { class: "zoom", id: "z-" + sec.id, role: "dialog", "aria-modal": "true", "aria-labelledby": "zt-" + sec.id, tabindex: "-1", hidden: "" });
+  const close = el("button", { class: "zclose", type: "button" }, [closeIcon(), document.createTextNode("Close")]);
+  close.addEventListener("click", () => history.state?.z ? history.back() : closeZoom());
+  panel.append(el("div", { class: "zbar" }, [el("span", { class: "meta", text: `Full report · ${String(i + 1).padStart(2, "0")} / ${String(SECTIONS.length).padStart(2, "0")}` }), close]),
+    el("div", { class: "zin" }, [el("header", { class: "zhead" }, [el("h2", { id: "zt-" + sec.id }, el("mark", { text: sec.title })), el("p", { class: "lead", text: sec.one })]), el("div", { class: "zbody" })]));
+  zooms.append(panel);
+});
+function renderZoom(id, w) {
+  const sec = SECTIONS.find(x => x.id === id), panel = $("#z-" + id), body = $(".zbody", panel);
+  if (body._w === w) return;
+  body._w = w; body.replaceChildren(); sec.build(body, w);
+}
+function renderAllZooms(w) { SECTIONS.forEach(sec => renderZoom(sec.id, w)); }
+let openId = null, lastBtn = null;
+function openZoom(id, btn, fromHistory) {
+  const panel = $("#z-" + id); lastBtn = btn;
+  const show = () => {
+    panel.hidden = false; document.documentElement.classList.add("zoomed"); openId = id;
+    panel.classList.add("mk-on"); renderZoom(id, ZW()); panel.scrollTop = 0; panel.focus({ preventScroll: true });
+  };
+  if (!fromHistory) history.pushState({ z: id }, "", "#" + id);
+  if (REDUCE) return show();
+  if (document.startViewTransition) {
+    btn.style.viewTransitionName = "zoom";
+    const vt = document.startViewTransition(() => { btn.style.viewTransitionName = ""; panel.style.viewTransitionName = "zoom"; show(); });
+    vt.ready.catch(() => {}); vt.finished.catch(() => {}).finally(() => { panel.style.viewTransitionName = ""; });
+  } else {
+    show(); const r = btn.getBoundingClientRect();
+    panel.animate([{ clipPath: `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px)` }, { clipPath: "inset(0 0 0 0)" }], { duration: 480, easing: "cubic-bezier(.16,1,.3,1)" });
+  }
+}
+function closeZoom() {
+  if (!openId) return;
+  const panel = $("#z-" + openId), btn = lastBtn || $(`.zrow[data-z="${openId}"]`);
+  const hide = () => { panel.hidden = true; document.documentElement.classList.remove("zoomed"); openId = null; hideTip(); btn?.focus({ preventScroll: true }); };
+  if (REDUCE || !btn) return hide();
+  if (document.startViewTransition) {
+    panel.style.viewTransitionName = "zoom";
+    const vt = document.startViewTransition(() => { panel.style.viewTransitionName = ""; btn.style.viewTransitionName = "zoom"; hide(); });
+    vt.ready.catch(() => {}); vt.finished.catch(() => {}).finally(() => { btn.style.viewTransitionName = ""; });
+  } else {
+    const r = btn.getBoundingClientRect();
+    panel.animate([{ clipPath: "inset(0 0 0 0)" }, { clipPath: `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px)` }], { duration: 360, easing: "cubic-bezier(.5,0,.75,0)" }).finished.then(hide);
+  }
+}
+addEventListener("popstate", e => { if (e.state?.z) openZoom(e.state.z, $(`.zrow[data-z="${e.state.z}"]`), true); else closeZoom(); });
+addEventListener("keydown", e => {
+  if (!openId) return;
+  if (e.key === "Escape") { e.preventDefault(); history.state?.z ? history.back() : closeZoom(); }
+  if (e.key === "Tab") { const p = $("#z-" + openId), f = $$("button, a[href], [tabindex='0']", p).filter(n => n.offsetParent); if (!f.length) return; const a = f[0], b = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); b.focus(); } else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); } }
+});
+let zr; addEventListener("resize", () => { clearTimeout(zr); zr = setTimeout(() => { if (openId) renderZoom(openId, ZW()); }, 150); });
+
+// ---------- boot ----------
+buildStory();
+$$(".mk").forEach(n => io.observe(n));
+if (STATIC) { setStatic(true); renderAllZooms(900); }
+else {
+  // ?ch=N jumps to a chapter (handy for recording); ?still freezes motion for screenshots
+  const Q = new URLSearchParams(location.search);
+  if (Q.has("still")) document.documentElement.classList.add("still");
+  if (Q.has("ch")) { const n = Math.min(N - 1, Math.max(0, +Q.get("ch") || 0)); scrollTo(0, track.offsetTop + (n + .95) * (track.offsetHeight - innerHeight) / N); }
+  onScroll(); const h = location.hash.slice(1); if (SECTIONS.some(x => x.id === h)) { history.replaceState({ z: h }, "", "#" + h); openZoom(h, $(`.zrow[data-z="${h}"]`), true); } }
+matchMedia("print").addEventListener?.("change", e => { if (e.matches) { setStatic(true); renderAllZooms(900); } });
+window.__report = { setStatic, renderAllZooms };
 })();
-
-/* Fig 8 errors */
-(function(){
-  const e = D.ape_edges, labels = D.ape_hist.map((_, i) => e[i]);
-  const r = cols('c8a', labels, [{name:'Loads', c:C.blue, v:D.ape_hist}], {w:460, h:260, every:4, xfmt:v => v + '%', xtip:v => `${v}–${(v + .5).toFixed(1)}% error` + (v >= 19.5 ? ' or more' : ''), fmt:v => v.toLocaleString(), ytitle:'loads'});
-  const slot = (460 - 54 - 12) / labels.length;
-  [['median', D.ape_median], ['90th pct', D.ape_p90]].forEach(([n, v]) => { const xx = 54 + v / .5 * slot;
-    S('line', {x1:xx, x2:xx, y1:24, y2:224, stroke:C.ink, 'stroke-dasharray':'3 3'}, r.svg); T(r.svg, xx + 5, 34, `${n} ${v}%`, {class:'lbl'}); });
-  const sortD = D.segments.slice().sort((a, b) => parseFloat(a.segment.slice(1)) - parseFloat(b.segment.slice(1)));
-  const fmtSeg = s => s.replace(/[\(\]]/g, '').replace(', ', '–').replace('9999', '+').replace('.0', '') + ' mi';
-  function seg(kind){ const rows = kind === 'D' ? sortD.map(r => ({name:fmtSeg(r.segment), v:r.MAPE, note:`MAE ${money(r.MAE)} · ${r.n.toLocaleString()} loads`}))
-      : D.seg_equipment.map(r => ({name:r.segment, v:r.MAPE, c:EQC[r.segment], note:`MAE ${money(r.MAE)} · ${r.n.toLocaleString()} loads`}));
-    hbars('c8b', rows, {w:460, left:130, fmt:v => v.toFixed(1) + '%', label:'Error by segment'}); }
-  segmented([$('#sgD'), $('#sgE')], b => seg(b.id === 'sgD' ? 'D' : 'E')); seg('D');
-})();
-
-/* Fig 9 importance */
-hbars('c9', D.importance.map(r => ({name:r.name, v:r.pct})), {fmt:v => v.toFixed(1) + '%', left:190, label:'Feature importance'});
-
-/* Fig 10 december */
-(function(){
-  const dec = D.december, dates = dec.map(r => r.date), pr = dec.map(r => r.predicted_rate);
-  const day = s => new Date(s + 'T00:00');
-  lines('c10', dates, [{name:'Predicted rate', c:C.blue, v:pr}], {h:320, dots:true, band:{lo:dec.map(r => r.p10), hi:dec.map(r => r.p90)}, maxX:16,
-    fmt:v => money(v), xfmt:s => day(s).getDate(), xtip:s => day(s).toLocaleDateString('en-US', {weekday:'long', month:'short', day:'numeric'}), ytitle:'predicted rate', label:'December predictions with 80% range'});
-  const mn = Math.min(...pr), mx = Math.max(...pr), lo = Math.min(...dec.map(r => r.p10)), hi = Math.max(...dec.map(r => r.p90));
-  $('#cap10').innerHTML = `Point predictions stay between <b>${money(mn)}</b> and <b>${money(mx)}</b> (${((mx / mn - 1) * 100).toFixed(1)}% spread). The lane's price is stable through December, with small weekday and holiday effects. The range is the more useful number for a quote: on any given day the posted rate could plausibly fall anywhere from about ${money(lo)} to ${money(hi)}.`;
-  if (D.png) $('#png').innerHTML = `<img class="score" alt="December prediction chart rendered by score.py" src="data:image/png;base64,${D.png}">`; else $('#f11').remove();
-})();
-
-$('#params').textContent = JSON.stringify(Object.fromEntries(Object.entries(D.best).map(([k, v]) => [NM[k] || k, Object.assign({tuning_MAE:v.cv_clean_MAE, trees:v.rounds, trials:v.n_trials}, v.params)])), null, 2);
-
-
-/* ---------- story deck ---------- */
-(function(){
-  const T4 = D.trap;
-  $('#v-with').textContent = money(T4.with_market.clean_MAE);
-  $('#v-without').textContent = money(T4.without_market.clean_MAE);
-  $('#v-cut').textContent = Math.round((1 - T4.without_market.clean_MAE / T4.with_market.clean_MAE) * 100) + '%';
-  $('#v-trials').textContent = Object.values(D.trials).reduce((a, t) => a + t.total, 0).toLocaleString();
-  $('#v-mae').textContent = money(B.MAE);
-  $('#v-mape').textContent = pct(B.MAPE);
-  $('#v-base').textContent = Math.round((1 - B.MAE / BL.MAE) * 100) + '%';
-  $('#v-r2').textContent = B.R2.toFixed(3);
-  const e = D.hist_edges, mids = D.hist_counts.map((_, i) => (e[i] + e[i + 1]) / 2), k = Math.log2(1.8);
-  cols('v-hist', mids, [{name:'Loads', v:D.hist_counts, cf:i => Math.abs(mids[i]) > k ? C.orange : C.blue}], {w:1040, h:260, every:4,
-    xfmt:v => (2 ** v).toFixed(2).replace(/\.?0+$/, '') + '×', xtip:v => '≈ ' + (2 ** v).toFixed(2) + '× typical', fmt:v => v.toLocaleString(), ytitle:'loads, by price vs its norm'});
-  const mm = Object.keys(T4.monthly.rpm).map(Number), idx = o => mm.map(q => o[q] / o[mm[0]] * 100);
-  lines('v-trap', mm.map(q => MONTHS[q - 1]), [{name:'Market index', c:C.orange, v:idx(T4.monthly.market_index), w:3}, {name:'Rate per mile', c:C.blue, v:idx(T4.monthly.rpm), w:3}],
-    {w:1040, h:300, dots:true, endLabels:true, m:{r:110}, ref:100, fmt:v => v.toFixed(0), ytitle:'monthly average, January = 100'});
-  const dec = D.december, day = s => new Date(s + 'T00:00');
-  lines('v-dec', dec.map(r => r.date), [{name:'Predicted rate', c:C.blue, v:dec.map(r => r.predicted_rate), w:3}], {w:1040, h:300, band:{lo:dec.map(r => r.p10), hi:dec.map(r => r.p90)}, maxX:16,
-    fmt:v => money(v), xfmt:s => day(s).getDate(), xtip:s => day(s).toLocaleDateString('en-US', {weekday:'long', month:'short', day:'numeric'}), ytitle:'Lexington → Fort Wayne, dry van, 360 mi'});
-  document.querySelectorAll('[data-k]').forEach(el => el.textContent = fill[el.dataset.k]);
-  const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting){ x.target.classList.add('in'); io.unobserve(x.target); } }), {threshold:.12});
-  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
-  const deckEl = $('.deck'), dio = new IntersectionObserver(es => es.forEach(x => document.body.classList.toggle('in-deck', x.isIntersecting)), {threshold:0});
-  dio.observe(deckEl);
-})();
-
-/* TOC scroll spy */
-const links = [...document.querySelectorAll('nav.toc a')], targets = links.map(a => document.querySelector(a.getAttribute('href')));
-const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); } }), {rootMargin:'-20% 0px -70% 0px'});
-targets.forEach(t => t && spy.observe(t));
 </script>
 </body>
 </html>

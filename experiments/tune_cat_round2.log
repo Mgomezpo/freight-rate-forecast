@@ -1,1 +1,16 @@
 [I 2026-12-10 21:33:05,500] Using an existing study with `study_name='cat'` instead of creating a new one.
+{
+  "model": "cat",
+  "cv_clean_MAE": 79.362,
+  "rounds": 2096,
+  "params": {
+    "learning_rate": 0.026997824929331494,
+    "depth": 10,
+    "l2_leaf_reg": 27.80063057443754,
+    "random_strength": 0.7045299332377337,
+    "bagging_temperature": 0.43261565892892906,
+    "border_count": 128
+  },
+  "n_trials": 86,
+  "n_complete": 54
+}
