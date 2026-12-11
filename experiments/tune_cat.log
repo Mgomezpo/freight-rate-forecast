@@ -1,0 +1,16 @@
+[I 2026-12-10 20:56:04,581] A new study created in RDB with name: cat
+{
+  "model": "cat",
+  "cv_clean_MAE": 79.67,
+  "rounds": 2089,
+  "params": {
+    "learning_rate": 0.026356941270827505,
+    "depth": 10,
+    "l2_leaf_reg": 8.161470894325982,
+    "random_strength": 0.4389478036786377,
+    "bagging_temperature": 0.10549991597222275,
+    "border_count": 128
+  },
+  "n_trials": 32,
+  "n_complete": 21
+}

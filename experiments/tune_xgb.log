@@ -1,0 +1,18 @@
+[I 2026-12-10 20:56:04,579] A new study created in RDB with name: xgb
+{
+  "model": "xgb",
+  "cv_clean_MAE": 72.758,
+  "rounds": 633,
+  "params": {
+    "learning_rate": 0.012539228440022724,
+    "max_depth": 9,
+    "min_child_weight": 18.9754628235624,
+    "subsample": 0.7640915252901611,
+    "colsample_bytree": 0.9979719673551221,
+    "reg_lambda": 2.4712800767976226,
+    "reg_alpha": 0.04426409545040317,
+    "gamma": 0.00011783000320735687
+  },
+  "n_trials": 168,
+  "n_complete": 110
+}

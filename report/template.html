@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The feature that knew too much: forecasting truckload rates two months ahead</title>
+<style>
+/*__FONTS__*/
+:root{
+  color-scheme: light;
+  --paper:#ffffff; --tint:#f7f7f5; --rule:#e4e4e1; --grid:#efefec;
+  --ink:#1a1a1a; --ink-2:#55585c; --ink-3:#66696d;
+  --blue:#257de0; --blue-ink:#1b63b8; --orange:#f47230; --aqua:#00a383; --muted:#b9bcc0; --band:rgba(37,125,224,.13);
+  --serif:'Source Serif 4',Georgia,'Times New Roman',serif;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --text:680px; --margin:250px; --gap:48px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:24px}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font:19px/1.68 var(--serif);
+  font-optical-sizing:auto;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(37,125,224,.2)}
+a{color:inherit;text-decoration:underline;text-decoration-color:rgba(37,125,224,.55);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{text-decoration-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:2px}
+html{scrollbar-color:#cfd0cc var(--paper)}
+
+/* ---------- grid: [text][margin] centred, TOC in the left gutter ---------- */
+.page{display:grid;grid-template-columns:1fr min(var(--text),100% - 40px) 1fr;column-gap:0;padding-bottom:120px}
+.page > *{grid-column:2}
+.wide{grid-column:1 / -1;width:min(1000px,100% - 40px);justify-self:center}
+@media (min-width:1220px){
+  .page{grid-template-columns:1fr var(--text) var(--gap) var(--margin) 1fr}
+  .page > *{grid-column:2}
+  .wide{grid-column:2 / 5;width:auto;justify-self:stretch}
+  .note{grid-column:4;grid-row:span 2;align-self:start;margin-top:6px !important}
+}
+
+/* ---------- title block ---------- */
+.title{padding:96px 0 0}
+h1{font:600 clamp(34px,5vw,50px)/1.08 var(--serif);letter-spacing:-.022em;margin:0 0 18px;text-wrap:balance}
+.dek{font:400 22px/1.5 var(--serif);color:var(--ink-2);margin:0 0 40px;text-wrap:pretty}
+.byline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 24px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:16px 0;margin:0 0 48px;font:14px/1.5 var(--sans)}
+.byline dt{color:var(--ink-3);font-size:12.5px;margin-bottom:2px}
+.byline dd{margin:0}
+
+/* ---------- text ---------- */
+p{margin:0 0 1.05em;text-wrap:pretty}
+h2{font:600 30px/1.2 var(--serif);letter-spacing:-.012em;margin:2.4em 0 .55em;text-wrap:balance}
+h2 .sn{font:500 17px var(--sans);color:var(--ink-3);margin-right:12px;vertical-align:4px}
+h3{font:600 15px/1.4 var(--sans);margin:1.8em 0 .5em;letter-spacing:.01em}
+.abstract{font-size:18px;line-height:1.65;border-left:none;margin-bottom:8px}
+.abstract strong{font-weight:600}
+ul,ol{padding-left:1.2em;margin:0 0 1.1em} li{margin:.3em 0}
+code{font:15px var(--mono);background:var(--tint);padding:1px 5px;border-radius:3px}
+.num{font-variant-numeric:tabular-nums}
+.k{font-weight:600}
+sup.fn a{font:600 12px var(--sans);text-decoration:none;color:var(--blue-ink);padding:0 1px}
+cite.ref a{font:13px var(--sans);text-decoration:none;color:var(--blue-ink)}
+.note{font:14px/1.55 var(--sans);color:var(--ink-2);margin:-.2em 0 1.2em;padding-left:12px;border-left:1px solid var(--rule)}
+@media (min-width:1220px){.note{padding-left:0;border-left:none}}
+.note b{color:var(--ink);font-weight:600}
+.pull{font:italic 400 24px/1.45 var(--serif);color:var(--ink);margin:1.4em 0;text-wrap:balance}
+
+/* ---------- TOC ---------- */
+nav.toc{display:none}
+@media (min-width:1500px){
+  nav.toc{display:block;position:fixed;top:120px;left:max(24px,calc(50% - var(--text)/2 - var(--gap) - 250px - 160px));width:190px;font:13px/1.45 var(--sans)}
+  nav.toc p{color:var(--ink-3);margin:0 0 10px;font-weight:500}
+  nav.toc a{display:block;text-decoration:none;color:var(--ink-3);padding:4px 0 4px 12px;border-left:1px solid var(--rule);transition:color .2s,border-color .2s}
+  nav.toc a.on{color:var(--ink);border-left-color:var(--ink)}
+}
+
+/* ---------- figures ---------- */
+figure{margin:2.2em 0 2.4em}
+.fighead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.figtitle{font:600 15px/1.4 var(--sans);margin:0}
+.figsub{font:13.5px/1.45 var(--sans);color:var(--ink-3);margin:2px 0 0}
+figcaption{font:14.5px/1.55 var(--sans);color:var(--ink-2);margin-top:12px;max-width:var(--text)}
+figcaption b{color:var(--ink);font-weight:600}
+.panel{position:relative}
+svg{display:block;width:100%;height:auto;overflow:visible;font-family:var(--sans)}
+svg text{fill:var(--ink-3);font-size:12px}
+svg .axis-title{fill:var(--ink-2);font-size:12px}
+svg .lbl{fill:var(--ink);font-size:12.5px;font-weight:500}
+.cols2{display:grid;grid-template-columns:1fr;gap:28px}
+@media (min-width:860px){.cols2{grid-template-columns:1fr 1fr}}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:7px;padding:2px;background:var(--tint);font:13px var(--sans)}
+.seg button{all:unset;cursor:pointer;padding:5px 11px;border-radius:5px;color:var(--ink-2);transition:background .15s,color .15s}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.seg button:hover{color:var(--ink)}
+.seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.keys{display:flex;flex-wrap:wrap;gap:6px 16px;font:13px var(--sans);color:var(--ink-2);margin:6px 0 4px}
+.keys span{display:inline-flex;align-items:center;gap:7px;cursor:default}
+.keys i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.keys i.ring{background:transparent!important;border:1.5px solid var(--ink-3);border-radius:50%}
+.readout{font:13.5px/1.5 var(--sans);color:var(--ink-2);margin-top:6px;min-height:1.5em}
+.readout b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:220px;accent-color:var(--ink)}
+.slider{display:flex;align-items:center;gap:12px;font:13px var(--sans);color:var(--ink-2)}
+img.score{width:100%;border:1px solid var(--rule);border-radius:4px}
+
+/* timeline */
+.tl{font:12.5px var(--sans);color:var(--ink-2)}
+.tl .row{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:12px;margin:5px 0;cursor:default}
+.tl .track{display:grid;grid-template-columns:repeat(12,1fr);gap:2px}
+.tl .track span{height:22px;background:var(--grid);border-radius:2px;transition:opacity .2s}
+.tl .fit{background:var(--blue)!important;opacity:.85}
+.tl .es{background:var(--blue)!important;opacity:.35}
+.tl .test{background:var(--orange)!important}
+.tl .pred{background:var(--aqua)!important}
+.tl .months{display:grid;grid-template-columns:128px 1fr;gap:12px;color:var(--ink-3);font-size:11.5px}
+.tl .months > div:last-child{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;text-align:center}
+.tl.dim .row:not(.hot) .track span{opacity:.25}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font:14px/1.45 var(--sans);margin:1.2em 0 .4em}
+caption{caption-side:top;text-align:left;font:600 15px var(--sans);padding-bottom:8px}
+caption span{font-weight:400;color:var(--ink-3)}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+thead th{font-weight:500;color:var(--ink-3);border-bottom:1px solid var(--ink)}
+td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.best td{font-weight:600}
+tbody tr:hover td{background:var(--tint)}
+
+/* tooltip, footnote popover */
+.tip{position:fixed;z-index:20;pointer-events:none;background:#1a1a1a;color:#fff;font:12.5px/1.5 var(--sans);padding:8px 10px;border-radius:5px;opacity:0;transition:opacity .1s;max-width:300px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.tip b{font-weight:600}
+.refs{font:14px/1.55 var(--sans);color:var(--ink-2)}
+.refs ol{padding-left:1.6em}
+.refs li{margin:.5em 0}
+hr{border:0;border-top:1px solid var(--rule);margin:3em 0}
+.appendix h2{font-size:24px}
+pre{font:13px/1.5 var(--mono);background:var(--tint);padding:14px 16px;border-radius:4px;overflow:auto}
+
+
+/* ---------- story deck ---------- */
+.deck{counter-reset:slide}
+.slide{min-height:100svh;display:grid;align-content:center;justify-items:start;padding:12vh max(24px,calc(50% - 520px));position:relative}
+.slide + .slide{border-top:1px solid var(--grid)}
+.slide .say{font:600 clamp(36px,6vw,76px)/1.04 var(--serif);letter-spacing:-.03em;max-width:15ch;margin:0;text-wrap:balance}
+.slide .say em{font-style:italic;font-weight:400;color:var(--blue)}
+.slide .so{font:400 clamp(18px,2vw,23px)/1.5 var(--serif);color:var(--ink-2);max-width:40ch;margin:22px 0 0;text-wrap:pretty}
+.slide .vis{width:100%;max-width:1040px;margin-top:40px}
+.slide .big{display:flex;flex-wrap:wrap;gap:20px 64px;margin-top:44px}
+.slide .big div{font:500 14px/1.4 var(--sans);color:var(--ink-3)}
+.slide .big b{display:block;font:600 clamp(44px,6vw,84px)/1 var(--serif);letter-spacing:-.035em;color:var(--ink);margin-bottom:8px;font-variant-numeric:tabular-nums}
+.slide .big b.hl{color:var(--blue)}
+.slide .big b s{color:var(--ink-3);text-decoration-thickness:3px;font-weight:400}
+.slide .step{position:absolute;top:28px;left:max(24px,calc(50% - 520px));font:500 13px var(--sans);color:var(--ink-3)}
+.slide.cover .say{max-width:17ch;font-size:clamp(44px,7.4vw,96px)}
+.cue{margin-top:56px;font:500 14px var(--sans);color:var(--ink-3);display:flex;align-items:center;gap:10px}
+.cue svg{width:16px;height:16px;animation:bob 2.2s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes bob{50%{transform:translateY(5px)}}
+.reveal .say,.reveal .so,.reveal .vis,.reveal .big{opacity:0;transform:translateY(22px);filter:blur(4px);transition:opacity .6s cubic-bezier(.16,1,.3,1),transform .6s cubic-bezier(.16,1,.3,1),filter .5s cubic-bezier(.16,1,.3,1)}
+.reveal .so{transition-delay:.12s}.reveal .vis,.reveal .big{transition-delay:.24s}
+.reveal.in .say,.reveal.in .so,.reveal.in .vis,.reveal.in .big{opacity:1;transform:none;filter:none}
+.handoff{background:var(--ink);color:#fff;border-top:none!important}
+.handoff .say{color:#fff}.handoff .so{color:#c9cbcd}.handoff .cue{color:#c9cbcd}
+.handoff a.btn{margin-top:36px}
+a.btn{display:inline-flex;align-items:center;gap:10px;font:600 16px var(--sans);text-decoration:none;background:var(--blue-ink);color:#fff;padding:14px 22px;border-radius:8px;transition:transform .2s cubic-bezier(.16,1,.3,1),box-shadow .2s}
+a.btn:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.16)}
+a.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+a.btn.ghost:hover{box-shadow:0 6px 16px rgba(0,0,0,.08)}
+nav.toc{transition:opacity .3s}
+body.in-deck nav.toc{opacity:0;pointer-events:none}
+.cta{min-height:80svh;display:grid;align-content:center;justify-items:start;padding:12vh max(24px,calc(50% - 520px));border-top:1px solid var(--rule)}
+.cta .say{font:600 clamp(36px,5.6vw,68px)/1.05 var(--serif);letter-spacing:-.03em;max-width:16ch;margin:0;text-wrap:balance}
+.cta .so{font:400 21px/1.5 var(--serif);color:var(--ink-2);max-width:42ch;margin:20px 0 34px}
+.cta .row{display:flex;gap:12px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){.reveal .say,.reveal .so,.reveal .vis,.reveal .big{opacity:1;transform:none;filter:none}.cue svg{animation:none}}
+@media print{.deck,.cta{display:none!important}}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{
+  @page{margin:16mm 14mm}
+  body{font-size:11.5pt}
+  .title{padding-top:0}
+  nav.toc,.tip,.seg,.slider{display:none!important}
+  figure,table,.cols2{break-inside:avoid}
+  h2{break-after:avoid}
+  .page{grid-template-columns:1fr!important}
+  .page > *,.wide,.note{grid-column:1!important;width:auto!important}
+  a{text-decoration:none}
+}
+</style>
+</head>
+<body>
+<div class="tip" id="tip" role="tooltip"></div>
+
+
+<section class="deck" aria-label="Summary in ten slides">
+  <div class="slide cover reveal"><span class="step">Freight-rate forecasting · ML Engineer assessment</span>
+    <p class="say">We had to price December <em>before it happened.</em></p>
+    <p class="so">Ten slides, one idea each. The full report follows.</p>
+    <div class="cue"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v11M3.5 8.5 8 13l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Scroll</div></div>
+  <div class="slide reveal"><span class="step">1 / 9 · The task</span>
+    <p class="say">Ten months of loads. Two months to forecast.</p>
+    <div class="big"><div><b data-k="n_train"></b>labeled loads, Jan–Oct</div><div><b>12,000</b>loads to price, Nov–Dec</div><div><b>0</b>peeks at the future</div></div></div>
+  <div class="slide reveal"><span class="step">2 / 9 · The data</span>
+    <p class="say">About 1 in 70 prices was a typo.</p>
+    <p class="so">Rates 3–4 times too high, or a third of what they should be. They leave training; they stay in every score.</p>
+    <div class="vis" id="v-hist"></div></div>
+  <div class="slide reveal"><span class="step">3 / 9 · The map</span>
+    <p class="say">12% of the loads go to cities the model never saw.</p>
+    <p class="so">So it never learns city names. It reads coordinates, direction and road miles, and a new city is just a new point on the map.</p></div>
+  <div class="slide reveal"><span class="step">4 / 9 · The trap</span>
+    <p class="say">The best-looking feature <em>lied about the future.</em></p>
+    <p class="so">The market index swings by a fifth. Rates barely move. A model that trusts it under-prices the next months by 3.5%.</p>
+    <div class="vis" id="v-trap"></div></div>
+  <div class="slide reveal"><span class="step">5 / 9 · The decision</span>
+    <p class="say">Turning it off made the model better.</p>
+    <div class="big"><div><b><s id="v-with"></s></b>error with it</div><div><b class="hl" id="v-without"></b>error without it</div><div><b id="v-cut"></b>less error</div></div></div>
+  <div class="slide reveal"><span class="step">6 / 9 · The search</span>
+    <p class="say">Three models. Hundreds of experiments. One blend.</p>
+    <p class="so">LightGBM, XGBoost and CatBoost, each tuned with Optuna on months that come after the training data. October stayed sealed until the end.</p>
+    <div class="big"><div><b id="v-trials"></b>tuning trials</div><div><b>3</b>forward folds</div><div><b>1</b>sealed holdout month</div></div></div>
+  <div class="slide reveal"><span class="step">7 / 9 · The result</span>
+    <p class="say">On a month it never saw, it misses by <em id="v-mae"></em>.</p>
+    <div class="big"><div><b class="hl" id="v-mape"></b>average error</div><div><b id="v-base"></b>less error than the pricing rule of thumb</div><div><b id="v-r2"></b>R²</div></div></div>
+  <div class="slide reveal"><span class="step">8 / 9 · December</span>
+    <p class="say">One lane, all of December: a steady price, with an honest range.</p>
+    <div class="vis" id="v-dec"></div></div>
+  <div class="slide handoff reveal"><span class="step" style="color:#9fa2a5">9 / 9</span>
+    <p class="say">Every number above is backed below.</p>
+    <p class="so">Validation design, data quality, tuning, ablations, error analysis, limitations and reproducibility. Interactive, in the order it was built.</p>
+    <a class="btn" href="#report">Read the full report <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v11M3.5 8.5 8 13l4.5-4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+</section>
+
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <a href="#s1">1 The task</a>
+  <a href="#s2">2 The data</a>
+  <a href="#s3">3 Validation design</a>
+  <a href="#s4">4 The market-index trap</a>
+  <a href="#s5">5 Models and search</a>
+  <a href="#s6">6 Results</a>
+  <a href="#s7">7 Where it fails</a>
+  <a href="#s8">8 The December chart</a>
+  <a href="#s9">9 Limitations</a>
+  <a href="#s10">10 Deployment</a>
+  <a href="#appendix">Appendix</a>
+</nav>
+
+<article class="page" id="report">
+<header class="title">
+  <h1>The feature that knew too much</h1>
+  <p class="dek">Forecasting truckload rates two months ahead, and why the strongest signal in the data had to be left out.</p>
+  <dl class="byline">
+    <div><dt>Author</dt><dd>Miguel Gómez</dd></div>
+    <div><dt>Prepared for</dt><dd>Spotter · ML Engineer assessment</dd></div>
+    <div><dt>Date</dt><dd>December 2026</dd></div>
+    <div><dt>Code</dt><dd>GitHub repository (README)</dd></div>
+  </dl>
+</header>
+
+<p class="abstract"><strong>Abstract.</strong> <span id="abs"></span></p>
+
+<h2 id="s1"><span class="sn">1</span>The task</h2>
+<p>A carrier or broker quoting a load needs a price before the market reveals it. The labeled data covers <span class="k" data-k="n_train"></span> loads moved between January and October 2025. The loads to price run from November to December 2025. Each one has a lane (origin, destination and their coordinates), a distance, an equipment type, a weight, a date, and two market fields: <code>market_index</code> and <code>quote_signal</code>.</p>
+<p>That framing decides everything that follows. The job is not to describe the past. It is to be right about months the model has never seen. A method that scores well on a random sample of the same months is answering a different question. <a href="#s3">Section 3</a> builds the validation around that difference, and <a href="#s4">Section 4</a> shows what it catches.</p>
+<aside class="note"><b>Target.</b> The model predicts the logarithm of rate per mile and converts back to dollars. $/mile is the unit a pricing desk reasons in, and the log treats a 5% miss on a $300 load and on a $5,000 load the same way.</aside>
+
+<h2 id="s2"><span class="sn">2</span>The data</h2>
+<p>Price per mile falls steeply with distance and splits cleanly by equipment (<a href="#f1">Figure 1</a>). Short hauls carry the fixed cost of loading and the empty miles on both ends. Refrigerated trailers cost the most at every distance, flatbeds sit in the middle, dry vans are cheapest. Day of week moves rates by about 2%, peaking midweek.</p>
+
+<figure id="f1" class="wide">
+  <div class="fighead">
+    <div><p class="figtitle">Figure 1. Rate per mile by distance and equipment</p><p class="figsub">Median $/mile on clean training loads. Hover a point or a legend entry.</p></div>
+  </div>
+  <div class="keys" id="k1"></div>
+  <div class="panel" id="c1"></div>
+  <figcaption>The curve is steep below 500 miles and nearly flat beyond 1,500. Per-mile pricing is not linear in distance, which is part of why tree ensembles beat a lookup table here.</figcaption>
+</figure>
+
+<h3>Data quality</h3>
+<p>The data has scars, some planted and some typical of real freight feeds (<a href="#t1">Table 1</a>). The most consequential: about one rate in seventy is off by a multiple. Comparing each load's $/mile with the median for its equipment and distance band gives a tight bell around 1x, plus two separate clusters near 0.3x and 3–4x (<a href="#f2">Figure 2</a>). Those are entry or unit errors, not market moves.</p>
+
+<figure id="f2">
+  <div class="fighead">
+    <div><p class="figtitle">Figure 2. Each load's rate against its segment norm</p><p class="figsub">log₂ scale; 0 = exactly typical. Drag to move the cleaning cutoff.</p></div>
+  </div>
+  <div class="panel" id="c2"></div>
+  <div class="slider"><label for="cut">Cutoff</label><input id="cut" type="range" min="1" max="8" step="1" value="3"><span class="readout" id="r2"></span></div>
+  <figcaption>The chosen band, 0.55x to 1.8x, sits in the empty space between the bell and the error clusters, so the exact cutoff barely matters. Dropped rows are removed from <b>training only</b>; every score in this report also appears with them included.</figcaption>
+</figure>
+
+<table id="t1"><caption>Table 1. <span>Data-quality issues and their handling</span></caption>
+<thead><tr><th>Issue</th><th class="r">Rows</th><th>Handling</th></tr></thead><tbody></tbody></table>
+
+<h2 id="s3"><span class="sn">3</span>Validation design</h2>
+<p>Every evaluation here only looks forward in time (<a href="#f3">Figure 3</a>). Three expanding-window folds tune the models: each trains up to a month and is scored on the following two. Early stopping uses the last 30 days of each training window, never the scored months. October is held out from the whole search and scored once at the end. The final model is then refit on all clean data through October and predicts November and December.</p>
+<aside class="note"><b>Why not K-fold?</b> Loads in the same week share market conditions. Shuffling lets the model read the future from its neighbours and inflates the score, and the inflation is largest for exactly the features that drift (<a href="#s4">§4</a>).</aside>
+
+<figure id="f3">
+  <div class="fighead"><div><p class="figtitle">Figure 3. Forward-in-time evaluation</p><p class="figsub">Hover a row to isolate it.</p></div></div>
+  <div class="tl" id="tl"></div>
+  <div class="keys" style="margin-left:140px">
+    <span><i style="background:var(--blue);opacity:.85"></i>train</span>
+    <span><i style="background:var(--blue);opacity:.35"></i>early stopping</span>
+    <span><i style="background:var(--orange)"></i>scored</span>
+    <span><i style="background:var(--aqua)"></i>predicted</span>
+  </div>
+  <figcaption>Tuning never sees October, so the holdout score in <a href="#s6">§6</a> is an honest estimate of out-of-time error, not a number the search optimised.</figcaption>
+</figure>
+
+<p>One more property of the validation set shapes the model. <span class="k" data-k="new_city_pct"></span> of its loads touch a city that never appears in training, and <span class="k" data-k="unseen_lane_pct"></span> run on a lane never seen before. So city names are not features. Geography enters as coordinates, latitude and longitude deltas, compass bearing, straight-line miles and circuity (road miles over straight-line miles). To the model, a new city is a new point on a map it already understands.</p>
+
+<h2 id="s4"><span class="sn">4</span>The market-index trap</h2>
+<p>Inside the training months, <code>market_index</code> is the most persuasive feature in the file. Averaged by day, it tracks about 70% of the day-to-day swing in rates. A model trained on it fits the past beautifully.</p>
+<p class="pull">It is also wrong about the future.</p>
+<p>The index swings by a fifth from month to month; rates move by a few percent (<a href="#f4">Figure 4</a>, left). A model that learns "index down, price down" keeps cutting its prices as the index falls after July, while actual rates hold. Validated forward, it under-prices August through October by about 3.5%. Toggle the feature off and the bias disappears (<a href="#f4">Figure 4</a>, right).</p>
+
+<figure id="f4" class="wide">
+  <div class="fighead">
+    <div><p class="figtitle">Figure 4. Same months, two models</p><p class="figsub">Left: monthly averages indexed to January = 100. Right: average forecast bias per scored month.</p></div>
+    <div class="seg" role="group" aria-label="Model input"><button id="mkOn" aria-pressed="true">With market index</button><button id="mkOff" aria-pressed="false">Without (final)</button></div>
+  </div>
+  <div class="cols2">
+    <div><div class="keys" id="k4"></div><div class="panel" id="c4a"></div></div>
+    <div><div class="keys"><span id="k4b"></span></div><div class="panel" id="c4b"></div><div class="readout" id="r4"></div></div>
+  </div>
+  <figcaption>The two curves on the left share a January base, so their scales can be compared directly. Bias is the mean log error, shown as a percentage: below zero means the model priced too low. Also tried and rejected: a monotone constraint forcing price to rise with the index (<a href="#f6">Figure 6</a>).</figcaption>
+</figure>
+<p>The decision follows: no market-index features in the final model. It matters most exactly where we are asked to predict. In November and December the index sits near its lowest level of the year, the region where the trap does the most damage.</p>
+<aside class="note"><b>The lesson generalises.</b> A feature that drifts on a slower clock than the target looks predictive in-sample and becomes a liability out of time. Only forward validation exposes it.</aside>
+
+<h2 id="s5"><span class="sn">5</span>Models and search</h2>
+<p>Three gradient-boosting libraries fit the same features: LightGBM<cite class="ref"><a href="#r1">[1]</a></cite>, XGBoost<cite class="ref"><a href="#r2">[2]</a></cite> and CatBoost<cite class="ref"><a href="#r3">[3]</a></cite>. They grow trees differently (leaf-wise, depth-wise, symmetric), so their errors are only partly correlated. That makes a blend a cheap and reliable gain. Each was tuned separately with Optuna<cite class="ref"><a href="#r4">[4]</a></cite> (a multivariate TPE sampler with median pruning) on the forward folds of <a href="#s3">§3</a> (<a href="#f5">Figure 5</a>).</p>
+
+<figure id="f5" class="wide">
+  <div class="fighead">
+    <div><p class="figtitle">Figure 5. Hyperparameter search</p><p class="figsub">One dot per completed trial; the line is the best score so far. Tuning-fold MAE, dollars per load.</p></div>
+    <div class="seg" role="group" aria-label="Models shown" id="seg5"></div>
+  </div>
+  <div class="panel" id="c5"></div>
+  <div class="readout" id="r5"></div>
+  <figcaption>Tuning-fold error is higher than holdout error because the tuning folds include June and July, the most volatile months. Compare models within this figure, not against <a href="#t2">Table 2</a>.</figcaption>
+</figure>
+
+<p>Before tuning, each design choice was tested by changing one thing at a time (<a href="#f6">Figure 6</a>). Training on corrupted labels hurts. <code>quote_signal</code>, weak on its own, helps once combined with the other features. Market features hurt the most of all.</p>
+<figure id="f6">
+  <div class="fighead"><div><p class="figtitle">Figure 6. Ablations</p><p class="figsub">LightGBM, forward CV (Jul–Oct scored), clean MAE in dollars</p></div></div>
+  <div class="panel" id="c6"></div>
+</figure>
+<p>The blend weights are fit on out-of-fold predictions from the tuning folds, by a coarse grid over the simplex. A finer optimiser would overfit three weights to a few thousand rows.</p>
+
+<h2 id="s6"><span class="sn">6</span>Results</h2>
+<p>On the October holdout, which the search never saw, the blend misses the posted rate by <span class="k" data-k="blend_mae"></span> on average (<span class="k" data-k="blend_mape"></span>). That is <span class="k" data-k="vs_base"></span> less error than the rule-of-thumb baseline, median $/mile by equipment and distance band (<a href="#t2">Table 2</a>).</p>
+
+<table id="t2"><caption>Table 2. <span>October holdout (trained Jan–Sep). "Clean" excludes corrupted labels; the last column keeps them.</span></caption>
+<thead><tr><th>Model</th><th class="r">MAE $</th><th class="r">RMSE $</th><th class="r">MAPE</th><th class="r">R²</th><th class="r">MAE $, all rows</th></tr></thead><tbody></tbody></table>
+<p id="weights" style="font:14px/1.55 var(--sans);color:var(--ink-2)"></p>
+
+<figure id="f7" class="wide">
+  <div class="fighead">
+    <div><p class="figtitle">Figure 7. Predicted against posted rate, October holdout</p><p class="figsub">Log–log; the diagonal is a perfect prediction. Hover a load for its lane.</p></div>
+    <div class="seg" role="group" aria-label="Corrupted labels"><button id="badOff" aria-pressed="true">Clean loads</button><button id="badOn" aria-pressed="false">Show corrupted labels</button></div>
+  </div>
+  <div class="keys" id="k7"></div>
+  <div class="panel" id="c7"></div>
+  <figcaption>The cloud hugs the diagonal from $150 to $10,000 loads. With corrupted labels shown, they sit far off the line in two bands, 3–4x above and 0.3x below: no model trained on real prices could or should predict them. They are why the all-rows RMSE in <a href="#t2">Table 2</a> is several times the clean one.</figcaption>
+</figure>
+
+<h2 id="s7"><span class="sn">7</span>Where it fails</h2>
+<p>Half of all predictions land within <span class="k" data-k="ape_median"></span> of the posted rate, and nine in ten within <span class="k" data-k="ape_p90"></span> (<a href="#f8">Figure 8</a>). The misses concentrate in two places. Short hauls are hardest in percentage terms: a $40 miss on a $300 load is 13%. The longest lanes carry the largest misses in dollars.</p>
+<figure id="f8" class="wide">
+  <div class="cols2">
+    <div>
+      <p class="figtitle">Figure 8a. Distribution of absolute % error</p><p class="figsub">October holdout, clean loads</p>
+      <div class="panel" id="c8a"></div>
+    </div>
+    <div>
+      <div class="fighead" style="margin-bottom:4px"><div><p class="figtitle">Figure 8b. Error by segment</p><p class="figsub">Mean absolute % error</p></div>
+        <div class="seg" role="group" aria-label="Segment"><button id="sgD" aria-pressed="true">Distance</button><button id="sgE" aria-pressed="false">Equipment</button></div></div>
+      <div class="panel" id="c8b"></div>
+    </div>
+  </div>
+  <figcaption>The next feature to build follows from 8b: recent price history on the same lane, lagged so it cannot leak, aimed at long lanes where a single carrier's quote moves the price.</figcaption>
+</figure>
+<p>What the model relies on is shown in <a href="#f9">Figure 9</a>. Distance and its log dominate, as the $/mile curve predicts. Next come equipment, geography and <code>quote_signal</code>. The calendar terms are small but real.</p>
+<figure id="f9">
+  <div class="fighead"><div><p class="figtitle">Figure 9. Feature importance</p><p class="figsub">Share of LightGBM split gain, top 12</p></div></div>
+  <div class="panel" id="c9"></div>
+  <figcaption>Gain importance measures what the trees used, not cause and effect; correlated features (distance and log distance) share credit.</figcaption>
+</figure>
+
+<h2 id="s8"><span class="sn">8</span>The December chart</h2>
+<p>The fixed chart prices one load across December 2025: Lexington to Fort Wayne, 360 miles, dry van, 32,000 lb, with only the date changing. These rows arrive without market fields or coordinates. Coordinates are filled from the city table (constant per city across all files), and <code>quote_signal</code> is set to its December median, so the chart isolates the calendar effect.</p>
+<figure id="f10" class="wide">
+  <div class="fighead"><div><p class="figtitle">Figure 10. Predicted rate, December 2025, with an 80% range</p><p class="figsub">Blend prediction; band = P10 to P90 from quantile models. Hover a day.</p></div></div>
+  <div class="panel" id="c10"></div>
+  <figcaption id="cap10"></figcaption>
+</figure>
+<figure id="f11">
+  <p class="figtitle">Figure 11. The same predictions, as rendered by the provided <code>score.py</code></p>
+  <div id="png"></div>
+</figure>
+
+<h2 id="s9"><span class="sn">9</span>Limitations and threats to validity</h2>
+<ul>
+  <li><strong>One holdout month.</strong> October is a single draw. The folds give three more forward estimates, but the true November–December error could differ, especially around Thanksgiving and Christmas, which the training data has no examples of.</li>
+  <li><strong>No trend term.</strong> Tree models cannot extrapolate a trend. Rates were flat from July to October, so this did not cost accuracy here; it would under a sustained market move.</li>
+  <li><strong>Calendar effects are learned from ten months.</strong> Holiday behaviour is estimated from July 4 and Labor Day, not from late-year holidays.</li>
+  <li><strong>The cleaning rule is a judgment.</strong> Figure 2 shows it is robust to the exact cutoff, but a real price spike of 2x would be dropped as an error. In production, flagged rows should go to review, not be silently deleted.</li>
+  <li><strong>The market index may still matter</strong> on a horizon this data cannot show, for example as a short-term signal for next-day quotes. The finding is that it does not survive a two-month forecast.</li>
+</ul>
+
+<h2 id="s10"><span class="sn">10</span>Deployment</h2>
+<p>The feature function in <code>src/features.py</code> is shared by training and serving, so the two cannot drift apart. The three boosters are saved in their native formats and score a quote in milliseconds. Retrain weekly on a rolling window, and promote a new model only if it passes the same forward holdout. Monitor input drift (distance mix, equipment mix, share of unseen cities) and the realized monthly bias once actual rates come in, with an alert at ±2%: that is how the market-index trap would show up live. The cleaning rules run at ingest and send suspect rows to a review queue. The next features to try are lagged lane history, origin–destination load balance and real market signals such as tender rejections<cite class="ref"><a href="#r5">[5]</a></cite><cite class="ref"><a href="#r6">[6]</a></cite>, each validated forward before it ships.</p>
+
+<hr>
+<section class="appendix" id="appendix">
+<h2>Appendix A. Reproducibility</h2>
+<p>All numbers in this report are generated by the repository: <code>python -m src.baselines</code> and <code>src.ablations</code> (the ablations), <code>src.diagnose_market</code> (<a href="#s4">§4</a>), <code>src.tune --model lgb|xgb|cat</code> (<a href="#f5">Figure 5</a>), <code>src.train</code> (holdout, blend, submission) and <code>src.report</code> (this page). Seeds are fixed. Every experiment appends a line to <code>experiments/results.jsonl</code>. The tests in <code>tests/</code> check the data contract, that folds only look forward, that tuning never touches October, and the submission format.</p>
+<h2>Appendix B. Tuned hyperparameters</h2>
+<pre id="params"></pre>
+<h2>Appendix C. Note on tools</h2>
+<p>An AI coding agent was used as a pair programmer: it wrote and ran the exploratory scripts, the search loops and the scaffolding for this page. The author set the protocol it had to follow (forward-only validation, a held-out month, one change per experiment, logged results, tests for leakage) and made the modelling decisions: the cleaning rule, the target, excluding market features and the blend.</p>
+<div class="refs">
+<h2>References</h2>
+<ol>
+  <li id="r1">Ke, G. et al. LightGBM: A highly efficient gradient boosting decision tree. <i>NeurIPS</i>, 2017.</li>
+  <li id="r2">Chen, T. &amp; Guestrin, C. XGBoost: A scalable tree boosting system. <i>KDD</i>, 2016.</li>
+  <li id="r3">Prokhorenkova, L. et al. CatBoost: unbiased boosting with categorical features. <i>NeurIPS</i>, 2018.</li>
+  <li id="r4">Akiba, T. et al. Optuna: A next-generation hyperparameter optimization framework. <i>KDD</i>, 2019.</li>
+  <li id="r5">DAT Freight &amp; Analytics. 4 keys to freight rate forecasting with artificial intelligence. dat.com.</li>
+  <li id="r6">MIT Center for Transportation &amp; Logistics. Predicting and planning for the future: North American truckload transportation (SCM capstone), 2020.</li>
+</ol>
+</div>
+</section>
+</article>
+
+<section class="cta reveal" aria-label="Contact">
+  <p class="say">Liked how this was built?</p>
+  <p class="so">This is how I'd work on Spotter's pricing models: forward-validated, tested, explained. Let's talk it through in an interview.</p>
+  <div class="row">
+    <a class="btn" href="mailto:mgomezpo1912@gmail.com?subject=Spotter%20ML%20Engineer%20%E2%80%94%20interview">Let's schedule the interview</a>
+    <a class="btn ghost" href="#s4">Revisit the key finding</a>
+  </div>
+</section>
+
+<script>
+const D = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const C = {blue:'#257de0', orange:'#f47230', aqua:'#00a383', muted:'#b9bcc0', ink:'#1a1a1a', ink3:'#66696d', grid:'#efefec', band:'rgba(37,125,224,.13)', paper:'#ffffff'};
+const EQC = {'Dry Van':C.blue, 'Reefer':C.orange, 'Flatbed':C.aqua};
+const money = v => '$' + Math.round(v).toLocaleString('en-US');
+const pct = (v, d=1) => (+v).toFixed(d) + '%';
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- tooltip ---------- */
+const tip = $('#tip');
+function showTip(e, html){ tip.innerHTML = html; tip.style.opacity = 1;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 10) + 'px';
+  tip.style.top = (e.clientY - h - 12 < 8 ? e.clientY + 18 : e.clientY - h - 12) + 'px'; }
+const hideTip = () => tip.style.opacity = 0;
+
+/* ---------- svg helpers ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, a, parent){ const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; }
+function T(parent, x, y, text, a={}){ const t = S('text', Object.assign({x, y}, a), parent); t.textContent = text; return t; }
+function ticks(lo, hi, n=5){ const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1,2,2.5,5,10].map(m => m * mag).find(s => span / s <= n) || mag * 10; const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(8)); return out; }
+function frame(id, W, H, label){ const root = document.getElementById(id); root.innerHTML = '';
+  return S('svg', {viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':label}, root); }
+function yAxis(svg, m, W, lo, hi, y, fmt, title){
+  ticks(lo, hi).forEach(t => { S('line', {x1:m.l, x2:W - m.r, y1:y(t), y2:y(t), stroke:C.grid}, svg); T(svg, m.l - 8, y(t) + 4, fmt(t), {'text-anchor':'end'}); });
+  if (title) T(svg, m.l, m.t - 10, title, {class:'axis-title'}); }
+
+/* ---------- generic line chart with crosshair ---------- */
+function lines(id, xs, series, o={}){
+  const W = o.w || 900, H = o.h || 300, m = Object.assign({t:28, r:20, b:36, l:58}, o.m || {});
+  const svg = frame(id, W, H, o.label || '');
+  const vals = series.flatMap(s => s.v).concat(o.band ? o.band.lo.concat(o.band.hi) : []).filter(Number.isFinite);
+  let lo = o.lo ?? Math.min(...vals), hi = o.hi ?? Math.max(...vals); const pad = (hi - lo) * .1 || 1;
+  if (o.lo === undefined) lo -= pad; if (o.hi === undefined) hi += pad;
+  const x = i => m.l + i * (W - m.l - m.r) / Math.max(1, xs.length - 1), y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  yAxis(svg, m, W, lo, hi, y, o.fmt || (v => v), o.ytitle);
+  const every = Math.ceil(xs.length / (o.maxX || 12));
+  xs.forEach((l, i) => { if (i % every === 0) T(svg, x(i), H - 12, o.xfmt ? o.xfmt(l) : l, {'text-anchor':'middle'}); });
+  if (o.band){ const p = o.band.hi.map((v,i) => `${x(i)},${y(v)}`).concat(o.band.lo.map((v,i) => `${x(i)},${y(v)}`).reverse());
+    S('polygon', {points:p.join(' '), fill:C.band}, svg); }
+  if (o.ref !== undefined) S('line', {x1:m.l, x2:W - m.r, y1:y(o.ref), y2:y(o.ref), stroke:C.ink3, 'stroke-dasharray':'3 4'}, svg);
+  const groups = series.map(s => { const g = S('g', {'data-name':s.name, style:'transition:opacity .2s'}, svg); let d = '';
+    s.v.forEach((v,i) => { if (Number.isFinite(v)) d += (d ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1); });
+    S('path', {d, fill:'none', stroke:s.c, 'stroke-width':s.w || 2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}, g);
+    if (o.dots) s.v.forEach((v,i) => Number.isFinite(v) && S('circle', {cx:x(i), cy:y(v), r:4, fill:s.c, stroke:C.paper, 'stroke-width':2}, g));
+    if (o.endLabels){ const i = s.v.length - 1; T(g, x(i) + 8, y(s.v[i]) + 4, s.name, {class:'lbl'}); }
+    return g; });
+  const cross = S('line', {y1:m.t, y2:H - m.b, stroke:C.ink3, opacity:0}, svg);
+  const hit = S('rect', {x:m.l - 10, y:m.t, width:W - m.l - m.r + 20, height:H - m.t - m.b, fill:'transparent'}, svg);
+  hit.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(xs.length - 1, Math.round((px - m.l) / ((W - m.l - m.r) / Math.max(1, xs.length - 1)))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', .6);
+    let h = `<b>${o.xtip ? o.xtip(xs[i]) : xs[i]}</b>`;
+    series.forEach(s => h += `<br><span style="color:${s.c}">●</span> ${s.name}: ${(o.fmtTip || o.fmt || (v => v))(s.v[i])}`);
+    if (o.band) h += `<br>80% range: ${(o.fmtTip || o.fmt)(o.band.lo[i])} – ${(o.fmtTip || o.fmt)(o.band.hi[i])}`;
+    showTip(e, h); });
+  hit.addEventListener('pointerleave', () => { cross.setAttribute('opacity', 0); hideTip(); });
+  return {svg, groups};
+}
+
+/* ---------- horizontal bars ---------- */
+function hbars(id, rows, o={}){
+  const W = o.w || 680, rh = 32, m = {t:6, r:76, b:6, l:o.left || 240}, H = m.t + m.b + rows.length * rh;
+  const svg = frame(id, W, H, o.label || ''); const max = (o.max || Math.max(...rows.map(r => r.v))) * 1.02;
+  rows.forEach((r, i) => { const y0 = m.t + i * rh, w = Math.max(2, (W - m.l - m.r) * r.v / max);
+    T(svg, m.l - 12, y0 + 20, r.name, {'text-anchor':'end', class: r.strong ? 'lbl' : ''});
+    const bar = S('rect', {x:m.l, y:y0 + 7, width:0, height:rh - 14, rx:3, fill:r.c || C.blue, style:'transition:width .6s cubic-bezier(.16,1,.3,1)'}, svg);
+    requestAnimationFrame(() => bar.setAttribute('width', w));
+    T(svg, m.l + w + 8, y0 + 20, (o.fmt || (v => v))(r.v), {class:'lbl'});
+    const hit = S('rect', {x:0, y:y0, width:W, height:rh, fill:'transparent'}, svg);
+    hit.addEventListener('pointermove', e => showTip(e, `<b>${r.name}</b><br>${(o.fmt || (v => v))(r.v)}${r.note ? '<br>' + r.note : ''}`));
+    hit.addEventListener('pointerleave', hideTip); });
+}
+
+/* ---------- vertical columns ---------- */
+function cols(id, labels, groups, o={}){
+  const W = o.w || 680, H = o.h || 260, m = Object.assign({t:24, r:12, b:36, l:54}, o.m || {});
+  const svg = frame(id, W, H, o.label || ''); const vals = groups.flatMap(g => g.v);
+  let lo = Math.min(0, ...vals, o.lo ?? 0), hi = Math.max(0, ...vals, o.hi ?? 0); const pad = (hi - lo) * .08; if (hi > 0) hi += pad; if (lo < 0) lo -= pad;
+  const y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  yAxis(svg, m, W, lo, hi, y, o.fmt || (v => v), o.ytitle);
+  const slot = (W - m.l - m.r) / labels.length, gap = 2, n = groups.length, bw = Math.max(2, (slot * (n > 1 ? .72 : .9) - gap * (n - 1)) / n);
+  if (o.shade) o.shade.forEach(([a, b]) => S('rect', {x:m.l + a * slot, y:m.t, width:(b - a) * slot, height:H - m.t - m.b, fill:'#f4f3ef'}, svg));
+  const bars = [];
+  labels.forEach((l, i) => { const x0 = m.l + i * slot + (slot - (bw * n + gap * (n - 1))) / 2;
+    groups.forEach((g, k) => { const v = g.v[i]; const r = S('rect', {x:x0 + k * (bw + gap), y:y(Math.max(v, 0)), width:bw, height:Math.max(1, Math.abs(y(v) - y(0))), rx:bw > 10 ? 3 : 1, fill:g.cf ? g.cf(i) : g.c, style:'transition:all .45s cubic-bezier(.16,1,.3,1)'}, svg); bars.push({r, g:k, i}); });
+    if (!o.every || i % o.every === 0) T(svg, m.l + i * slot + slot / 2, H - 12, o.xfmt ? o.xfmt(l) : l, {'text-anchor':'middle'});
+    const hit = S('rect', {x:m.l + i * slot, y:m.t, width:slot, height:H - m.t - m.b, fill:'transparent'}, svg);
+    hit.addEventListener('pointermove', e => showTip(e, `<b>${o.xtip ? o.xtip(l) : l}</b>` + groups.map(g => `<br>${g.name}: ${(o.fmtTip || o.fmt || (v => v))(g.v[i])}`).join('')));
+    hit.addEventListener('pointerleave', hideTip); });
+  S('line', {x1:m.l, x2:W - m.r, y1:y(0), y2:y(0), stroke:C.ink3}, svg);
+  return {svg, bars, y};
+}
+
+function keys(id, items){ $(id).innerHTML = items.map(([n, c, cls]) => `<span data-name="${n}"><i class="${cls || ''}" style="background:${c}"></i>${n}</span>`).join(''); }
+function segmented(btns, onPick){ btns.forEach(b => b.addEventListener('click', () => { btns.forEach(x => x.setAttribute('aria-pressed', x === b)); onPick(b); })); }
+
+/* =================== content =================== */
+const M = D.metrics, H = M.holdout_october, B = H.blend.clean, BL = H.baseline.clean;
+const fill = {
+  n_train: D.n_train.toLocaleString(), new_city_pct: D.new_city_pct + '%', unseen_lane_pct: D.unseen_lane_pct + '%',
+  blend_mae: money(B.MAE), blend_mape: pct(B.MAPE) + ' mean absolute percentage error',
+  vs_base: Math.round((1 - B.MAE / BL.MAE) * 100) + '%', ape_median: pct(D.ape_median), ape_p90: pct(D.ape_p90),
+};
+document.querySelectorAll('[data-k]').forEach(e => e.textContent = fill[e.dataset.k]);
+const T4 = D.trap;
+$('#abs').innerHTML = `We forecast posted truckload rates for November–December 2025 from ${D.n_train.toLocaleString()} labeled loads (January–October). Validation runs strictly forward in time, with October held out from all tuning. The central finding is negative: <code>market_index</code>, which explains most of the daily swing in rates in hindsight, biases two-month-ahead forecasts by about −3.5%. Removing it cuts forward error by ${Math.round((1 - T4.without_market.clean_MAE / T4.with_market.clean_MAE) * 100)}%. After removing about 1.4% corrupted labels from training, a blend of tuned LightGBM, XGBoost and CatBoost models reaches <strong>${money(B.MAE)} mean absolute error (${pct(B.MAPE)}) on the October holdout</strong>, ${Math.round((1 - B.MAE / BL.MAE) * 100)}% below a $/mile lookup baseline. Quantile models attach an 80% range whose holdout coverage is ${Math.round(M.holdout_p10_p90_coverage * 100)}%.`;
+
+/* Fig 1 */
+const eqs = ['Dry Van', 'Reefer', 'Flatbed'];
+keys('#k1', eqs.map(e => [e, EQC[e]]));
+const f1 = lines('c1', D.rpm_labels, eqs.map(e => ({name:e, c:EQC[e], v:D.rpm_series[e]})), {dots:true, h:320, endLabels:true, m:{r:80},
+  fmt:v => '$' + v.toFixed(2), xfmt:l => l, xtip:l => l + ' miles', ytitle:'$ per mile', label:'Rate per mile by distance band and equipment'});
+document.querySelectorAll('#k1 span').forEach(s => { s.addEventListener('pointerenter', () => f1.groups.forEach(g => g.style.opacity = g.dataset.name === s.dataset.name ? 1 : .15));
+  s.addEventListener('pointerleave', () => f1.groups.forEach(g => g.style.opacity = 1)); });
+
+/* Fig 2: histogram + live cutoff */
+(function(){
+  const e = D.hist_edges, mids = D.hist_counts.map((_, i) => (e[i] + e[i + 1]) / 2), total = D.hist_counts.reduce((a, b) => a + b, 0);
+  const steps = [0.5, 0.75, 0.86, 1, 1.25, 1.5, 1.75, 2]; // log2 half-widths
+  function draw(){
+    const k = steps[+$('#cut').value - 1], out = v => Math.abs(v) > k;
+    const shade = []; let s = null; mids.forEach((v, i) => { if (out(v) && s === null) s = i; if (!out(v) && s !== null){ shade.push([s, i]); s = null; } }); if (s !== null) shade.push([s, mids.length]);
+    cols('c2', mids, [{name:'Loads', v:D.hist_counts, cf:i => out(mids[i]) ? C.orange : C.blue}], {h:240, every:4, shade, xfmt:v => (2 ** v).toFixed(2).replace(/\.?0+$/, '') + '×',
+      xtip:v => '≈ ' + (2 ** v).toFixed(2) + '× typical', fmt:v => v.toLocaleString(), ytitle:'loads', label:'Histogram of rate ratio to segment norm'});
+    const dropped = D.hist_counts.reduce((a, c, i) => a + (out(mids[i]) ? c : 0), 0);
+    $('#r2').innerHTML = `keep ${(2 ** -k).toFixed(2)}× – ${(2 ** k).toFixed(2)}× · drops <b>${dropped.toLocaleString()}</b> loads (${(dropped / total * 100).toFixed(2)}%)` + (k === 0.86 ? ' · chosen' : '');
+  }
+  $('#cut').addEventListener('input', draw); draw();
+})();
+$('#t1 tbody').innerHTML = D.issues.map(r => `<tr><td>${r.issue}</td><td class="r">${r.rows.toLocaleString()}</td><td>${r.fix}</td></tr>`).join('');
+
+/* Fig 3 timeline */
+(function(){
+  const rows = [['Tuning fold 1', 5, 7], ['Tuning fold 2', 6, 8], ['Tuning fold 3', 7, 9], ['October holdout', 9, 10], ['Final model', 10, 12]];
+  let h = `<div class="months"><div></div><div>${MONTHS.map(m => `<span>${m}</span>`).join('')}</div></div>`;
+  rows.forEach(([n, fe, te]) => { const cells = MONTHS.map((_, i) => { const mo = i + 1;
+      if (n === 'Final model') return `<span class="${mo <= 10 ? 'fit' : 'pred'}"></span>`;
+      if (mo < fe) return '<span class="fit"></span>'; if (mo === fe) return `<span class="${n.startsWith('Oct') ? 'fit' : 'es'}"></span>`;
+      return mo <= te ? '<span class="test"></span>' : '<span></span>'; }).join('');
+    const desc = n === 'Final model' ? 'Refit on all clean Jan–Oct loads; predicts Nov–Dec.' : n.startsWith('Oct') ? 'Trained Jan–Sep, scored once on October. Never used for tuning.' :
+      `Trains Jan–${MONTHS[fe - 1]} (last 30 days for early stopping), scored on ${MONTHS[fe]}–${MONTHS[te - 1]}.`;
+    h += `<div class="row" data-d="${desc}"><div>${n}</div><div class="track">${cells}</div></div>`; });
+  $('#tl').innerHTML = h;
+  $('#tl').querySelectorAll('.row').forEach(r => { r.addEventListener('pointerenter', e => { $('#tl').classList.add('dim'); r.classList.add('hot'); showTip(e, r.dataset.d); });
+    r.addEventListener('pointermove', e => showTip(e, r.dataset.d));
+    r.addEventListener('pointerleave', () => { $('#tl').classList.remove('dim'); r.classList.remove('hot'); hideTip(); }); });
+})();
+
+/* Fig 4 trap */
+(function(){
+  const mm = Object.keys(T4.monthly.rpm).map(Number), idx = o => mm.map(k => o[k] / o[mm[0]] * 100);
+  keys('#k4', [['Market index', C.orange], ['Rate per mile', C.blue]]);
+  lines('c4a', mm.map(k => MONTHS[k - 1]), [{name:'Market index', c:C.orange, v:idx(T4.monthly.market_index)}, {name:'Rate per mile', c:C.blue, v:idx(T4.monthly.rpm)}],
+    {w:460, h:280, dots:true, ref:100, fmt:v => v.toFixed(0), ytitle:'index, Jan = 100', label:'Market index and rate per mile, indexed'});
+  const bm = Object.keys(T4.with_market.bias_pct_by_month).map(Number);
+  const all = bm.flatMap(k => [T4.with_market.bias_pct_by_month[k], T4.without_market.bias_pct_by_month[k]]);
+  function draw(on){
+    const src = on ? T4.with_market : T4.without_market;
+    cols('c4b', bm.map(k => MONTHS[k - 1]), [{name:'Bias', c:on ? C.orange : C.blue, v:bm.map(k => src.bias_pct_by_month[k])}],
+      {w:460, h:280, lo:Math.min(...all), hi:Math.max(...all, 0.5), fmt:v => v.toFixed(1) + '%', ytitle:'forecast bias', label:'Forecast bias by month'});
+    $('#k4b').innerHTML = `<i style="background:${on ? C.orange : C.blue};width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:7px"></i>${on ? 'With' : 'Without'} market index`;
+    $('#r4').innerHTML = `Forward-CV error: <b>${money(src.clean_MAE)}</b> per load` + (on ? '' : ` · <b>${Math.round((1 - T4.without_market.clean_MAE / T4.with_market.clean_MAE) * 100)}%</b> lower`);
+  }
+  segmented([$('#mkOn'), $('#mkOff')], b => draw(b.id === 'mkOn')); draw(true);
+})();
+
+/* Fig 5 tuning curves */
+(function(){
+  const names = {lgb:'LightGBM', xgb:'XGBoost', cat:'CatBoost'}, col = {lgb:C.blue, xgb:C.orange, cat:C.aqua}, on = {lgb:true, xgb:true, cat:true};
+  $('#seg5').innerHTML = Object.keys(names).map(k => `<button data-m="${k}" aria-pressed="true">${names[k]}</button>`).join('');
+  function draw(){
+    const W = 900, Hh = 300, m = {t:28, r:24, b:40, l:58};
+    const svg = frame('c5', W, Hh, 'Optuna trial scores by model');
+    const act = Object.keys(names).filter(k => on[k]); const pts = act.flatMap(k => D.trials[k].points);
+    if (!pts.length){ T(svg, W / 2, Hh / 2, 'Select a model', {'text-anchor':'middle'}); $('#r5').textContent = ''; return; }
+    const maxI = Math.max(...pts.map(p => p.i)) + 1, vs = pts.map(p => p.v).sort((a, b) => a - b);
+    const lo = vs[0] * .985, hi = Math.min(vs[Math.floor(vs.length * .9)] * 1.05, vs[vs.length - 1]);
+    const x = i => m.l + i / maxI * (W - m.l - m.r), y = v => m.t + (hi - Math.min(v, hi)) / (hi - lo) * (Hh - m.t - m.b);
+    yAxis(svg, m, W, lo, hi, y, v => '$' + v.toFixed(0), 'tuning-fold MAE');
+    ticks(0, maxI).forEach(t => T(svg, x(t), Hh - 16, t, {'text-anchor':'middle'})); T(svg, W - m.r, Hh - 2, 'trial', {'text-anchor':'end', class:'axis-title'});
+    act.forEach(k => { const P = D.trials[k].points; let best = Infinity, d = '';
+      P.forEach(p => { best = Math.min(best, p.v); d += (d ? 'L' : 'M') + x(p.i) + ',' + y(best); });
+      S('path', {d, fill:'none', stroke:col[k], 'stroke-width':2}, svg);
+      P.forEach(p => { const c = S('circle', {cx:x(p.i), cy:y(p.v), r:3.5, fill:col[k], 'fill-opacity':.45, stroke:col[k], 'stroke-width':1}, svg);
+        c.addEventListener('pointermove', e => showTip(e, `<b>${names[k]} · trial ${p.i}</b><br>MAE ${'$' + p.v.toFixed(2)}${p.v > hi ? ' (off scale)' : ''}`)); c.addEventListener('pointerleave', hideTip); });
+      T(svg, W - m.r + 4, y(best) + 4, '', {}); });
+    $('#r5').innerHTML = act.map(k => { const t = D.trials[k], b = Math.min(...t.points.map(p => p.v));
+      return `<span style="color:${col[k]}">●</span> ${names[k]}: best <b>$${b.toFixed(2)}</b> · ${t.points.length} completed, ${t.pruned} pruned`; }).join(' &nbsp; ');
+  }
+  document.querySelectorAll('#seg5 button').forEach(b => b.addEventListener('click', () => { on[b.dataset.m] = !on[b.dataset.m]; b.setAttribute('aria-pressed', on[b.dataset.m]); draw(); }));
+  draw();
+})();
+
+/* Fig 6 ablations */
+const abl = {lgb_default:'All features, incl. market', lgb_keep_bad_labels:'+ corrupted labels in training', lgb_no_quote:'− quote_signal', lgb_mi7d_monotone:'Market level, monotone constraint', lgb_no_market_no_calendar:'− market, − calendar', lgb_l2_no_market:'− market features (chosen)'};
+hbars('c6', D.cv_ladder.map(r => ({name:abl[r.name] || r.name, v:r.mae, c:r.name === 'lgb_l2_no_market' ? C.blue : C.muted, strong:r.name === 'lgb_l2_no_market'})), {fmt:v => money(v), left:250, label:'Ablation results'});
+
+/* Table 2 */
+const NM = {baseline:'Baseline: median $/mile', lgb:'LightGBM (tuned)', xgb:'XGBoost (tuned)', cat:'CatBoost (tuned)', blend:'Blend (submitted)'};
+$('#t2 tbody').innerHTML = ['baseline', 'lgb', 'xgb', 'cat', 'blend'].map(k => { const c = H[k].clean, a = H[k].all_rows;
+  return `<tr class="${k === 'blend' ? 'best' : ''}"><td>${NM[k]}</td><td class="r">${c.MAE.toFixed(1)}</td><td class="r">${c.RMSE.toFixed(1)}</td><td class="r">${c.MAPE.toFixed(2)}%</td><td class="r">${c.R2.toFixed(4)}</td><td class="r">${a.MAE.toFixed(1)}</td></tr>`; }).join('');
+const w = M.blend_weights;
+$('#weights').textContent = `Blend weights: LightGBM ${w.lgb}, XGBoost ${w.xgb}, CatBoost ${w.cat}. Out-of-fold MAE on the tuning folds: ` + Object.entries(M.oof_MAE).map(([k, v]) => `${NM[k] ? NM[k].split(' (')[0] : 'Blend'} $${v}`).join(', ') + '.';
+
+/* Fig 7 scatter */
+(function(){
+  const EQ = {D:'Dry Van', R:'Reefer', F:'Flatbed'};
+  keys('#k7', [['Dry Van', C.blue], ['Reefer', C.orange], ['Flatbed', C.aqua], ['Corrupted label', 'transparent', 'ring']]);
+  function draw(showBad){
+    const W = 900, Hh = 460, m = {t:24, r:24, b:44, l:64};
+    const svg = frame('c7', W, Hh, 'Predicted vs posted rate, log scale');
+    const pts = D.scatter.filter(p => showBad || !p.b), lo = Math.log10(Math.min(...D.scatter.map(p => Math.min(p.a, p.p))) * .9), hi = Math.log10(Math.max(...D.scatter.map(p => Math.max(p.a, p.p))) * 1.1);
+    const x = v => m.l + (Math.log10(v) - lo) / (hi - lo) * (W - m.l - m.r), y = v => m.t + (hi - Math.log10(v)) / (hi - lo) * (Hh - m.t - m.b);
+    [100, 200, 500, 1000, 2000, 5000, 10000, 20000].filter(v => Math.log10(v) >= lo && Math.log10(v) <= hi).forEach(v => {
+      S('line', {x1:x(v), x2:x(v), y1:m.t, y2:Hh - m.b, stroke:C.grid}, svg); S('line', {x1:m.l, x2:W - m.r, y1:y(v), y2:y(v), stroke:C.grid}, svg);
+      T(svg, x(v), Hh - m.b + 18, money(v), {'text-anchor':'middle'}); T(svg, m.l - 8, y(v) + 4, money(v), {'text-anchor':'end'}); });
+    T(svg, W - m.r, Hh - 4, 'posted rate', {'text-anchor':'end', class:'axis-title'}); T(svg, m.l, m.t - 10, 'predicted rate', {class:'axis-title'});
+    const a0 = 10 ** lo, a1 = 10 ** hi; S('line', {x1:x(a0), y1:y(a0), x2:x(a1), y2:y(a1), stroke:C.ink, 'stroke-width':1, 'stroke-dasharray':'4 4'}, svg);
+    pts.forEach(p => { const c = p.b ? S('circle', {cx:x(p.a), cy:y(p.p), r:4.5, fill:'none', stroke:C.ink3, 'stroke-width':1.5}, svg)
+        : S('circle', {cx:x(p.a), cy:y(p.p), r:3.2, fill:EQC[EQ[p.e]], 'fill-opacity':.5, stroke:C.paper, 'stroke-width':.6}, svg);
+      c.addEventListener('pointermove', e => showTip(e, `<b>${p.l}</b><br>${EQ[p.e]} · ${p.d.toLocaleString()} mi<br>posted ${money(p.a)} · predicted ${money(p.p)}<br>error ${((p.p / p.a - 1) * 100).toFixed(1)}%${p.b ? '<br><i>flagged as corrupted label</i>' : ''}`));
+      c.addEventListener('pointerleave', hideTip); });
+  }
+  segmented([$('#badOff'), $('#badOn')], b => draw(b.id === 'badOn')); draw(false);
+})();
+
+/* Fig 8 errors */
+(function(){
+  const e = D.ape_edges, labels = D.ape_hist.map((_, i) => e[i]);
+  const r = cols('c8a', labels, [{name:'Loads', c:C.blue, v:D.ape_hist}], {w:460, h:260, every:4, xfmt:v => v + '%', xtip:v => `${v}–${(v + .5).toFixed(1)}% error` + (v >= 19.5 ? ' or more' : ''), fmt:v => v.toLocaleString(), ytitle:'loads'});
+  const slot = (460 - 54 - 12) / labels.length;
+  [['median', D.ape_median], ['90th pct', D.ape_p90]].forEach(([n, v]) => { const xx = 54 + v / .5 * slot;
+    S('line', {x1:xx, x2:xx, y1:24, y2:224, stroke:C.ink, 'stroke-dasharray':'3 3'}, r.svg); T(r.svg, xx + 5, 34, `${n} ${v}%`, {class:'lbl'}); });
+  const sortD = D.segments.slice().sort((a, b) => parseFloat(a.segment.slice(1)) - parseFloat(b.segment.slice(1)));
+  const fmtSeg = s => s.replace(/[\(\]]/g, '').replace(', ', '–').replace('9999', '+').replace('.0', '') + ' mi';
+  function seg(kind){ const rows = kind === 'D' ? sortD.map(r => ({name:fmtSeg(r.segment), v:r.MAPE, note:`MAE ${money(r.MAE)} · ${r.n.toLocaleString()} loads`}))
+      : D.seg_equipment.map(r => ({name:r.segment, v:r.MAPE, c:EQC[r.segment], note:`MAE ${money(r.MAE)} · ${r.n.toLocaleString()} loads`}));
+    hbars('c8b', rows, {w:460, left:130, fmt:v => v.toFixed(1) + '%', label:'Error by segment'}); }
+  segmented([$('#sgD'), $('#sgE')], b => seg(b.id === 'sgD' ? 'D' : 'E')); seg('D');
+})();
+
+/* Fig 9 importance */
+hbars('c9', D.importance.map(r => ({name:r.name, v:r.pct})), {fmt:v => v.toFixed(1) + '%', left:190, label:'Feature importance'});
+
+/* Fig 10 december */
+(function(){
+  const dec = D.december, dates = dec.map(r => r.date), pr = dec.map(r => r.predicted_rate);
+  const day = s => new Date(s + 'T00:00');
+  lines('c10', dates, [{name:'Predicted rate', c:C.blue, v:pr}], {h:320, dots:true, band:{lo:dec.map(r => r.p10), hi:dec.map(r => r.p90)}, maxX:16,
+    fmt:v => money(v), xfmt:s => day(s).getDate(), xtip:s => day(s).toLocaleDateString('en-US', {weekday:'long', month:'short', day:'numeric'}), ytitle:'predicted rate', label:'December predictions with 80% range'});
+  const mn = Math.min(...pr), mx = Math.max(...pr), lo = Math.min(...dec.map(r => r.p10)), hi = Math.max(...dec.map(r => r.p90));
+  $('#cap10').innerHTML = `Point predictions stay between <b>${money(mn)}</b> and <b>${money(mx)}</b> (${((mx / mn - 1) * 100).toFixed(1)}% spread). The lane's price is stable through December, with small weekday and holiday effects. The range is the more useful number for a quote: on any given day the posted rate could plausibly fall anywhere from about ${money(lo)} to ${money(hi)}.`;
+  if (D.png) $('#png').innerHTML = `<img class="score" alt="December prediction chart rendered by score.py" src="data:image/png;base64,${D.png}">`; else $('#f11').remove();
+})();
+
+$('#params').textContent = JSON.stringify(Object.fromEntries(Object.entries(D.best).map(([k, v]) => [NM[k] || k, Object.assign({tuning_MAE:v.cv_clean_MAE, trees:v.rounds, trials:v.n_trials}, v.params)])), null, 2);
+
+
+/* ---------- story deck ---------- */
+(function(){
+  const T4 = D.trap;
+  $('#v-with').textContent = money(T4.with_market.clean_MAE);
+  $('#v-without').textContent = money(T4.without_market.clean_MAE);
+  $('#v-cut').textContent = Math.round((1 - T4.without_market.clean_MAE / T4.with_market.clean_MAE) * 100) + '%';
+  $('#v-trials').textContent = Object.values(D.trials).reduce((a, t) => a + t.total, 0).toLocaleString();
+  $('#v-mae').textContent = money(B.MAE);
+  $('#v-mape').textContent = pct(B.MAPE);
+  $('#v-base').textContent = Math.round((1 - B.MAE / BL.MAE) * 100) + '%';
+  $('#v-r2').textContent = B.R2.toFixed(3);
+  const e = D.hist_edges, mids = D.hist_counts.map((_, i) => (e[i] + e[i + 1]) / 2), k = Math.log2(1.8);
+  cols('v-hist', mids, [{name:'Loads', v:D.hist_counts, cf:i => Math.abs(mids[i]) > k ? C.orange : C.blue}], {w:1040, h:260, every:4,
+    xfmt:v => (2 ** v).toFixed(2).replace(/\.?0+$/, '') + '×', xtip:v => '≈ ' + (2 ** v).toFixed(2) + '× typical', fmt:v => v.toLocaleString(), ytitle:'loads, by price vs its norm'});
+  const mm = Object.keys(T4.monthly.rpm).map(Number), idx = o => mm.map(q => o[q] / o[mm[0]] * 100);
+  lines('v-trap', mm.map(q => MONTHS[q - 1]), [{name:'Market index', c:C.orange, v:idx(T4.monthly.market_index), w:3}, {name:'Rate per mile', c:C.blue, v:idx(T4.monthly.rpm), w:3}],
+    {w:1040, h:300, dots:true, endLabels:true, m:{r:110}, ref:100, fmt:v => v.toFixed(0), ytitle:'monthly average, January = 100'});
+  const dec = D.december, day = s => new Date(s + 'T00:00');
+  lines('v-dec', dec.map(r => r.date), [{name:'Predicted rate', c:C.blue, v:dec.map(r => r.predicted_rate), w:3}], {w:1040, h:300, band:{lo:dec.map(r => r.p10), hi:dec.map(r => r.p90)}, maxX:16,
+    fmt:v => money(v), xfmt:s => day(s).getDate(), xtip:s => day(s).toLocaleDateString('en-US', {weekday:'long', month:'short', day:'numeric'}), ytitle:'Lexington → Fort Wayne, dry van, 360 mi'});
+  document.querySelectorAll('[data-k]').forEach(el => el.textContent = fill[el.dataset.k]);
+  const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting){ x.target.classList.add('in'); io.unobserve(x.target); } }), {threshold:.12});
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  const deckEl = $('.deck'), dio = new IntersectionObserver(es => es.forEach(x => document.body.classList.toggle('in-deck', x.isIntersecting)), {threshold:0});
+  dio.observe(deckEl);
+})();
+
+/* TOC scroll spy */
+const links = [...document.querySelectorAll('nav.toc a')], targets = links.map(a => document.querySelector(a.getAttribute('href')));
+const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); } }), {rootMargin:'-20% 0px -70% 0px'});
+targets.forEach(t => t && spy.observe(t));
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "model": "lgb",
+  "cv_clean_MAE": 72.17,
+  "rounds": 625,
+  "params": {
+    "objective": "regression",
+    "learning_rate": 0.012494651276833274,
+    "num_leaves": 228,
+    "min_child_samples": 15,
+    "subsample": 0.5028651439860233,
+    "colsample_bytree": 0.9935771302950486,
+    "reg_lambda": 0.001059554137710265,
+    "reg_alpha": 0.028963718716957527,
+    "min_split_gain": 0.00015977693104334332
+  },
+  "n_trials": 142,
+  "n_complete": 100
+}
