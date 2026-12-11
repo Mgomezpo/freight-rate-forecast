@@ -238,8 +238,21 @@ html.static .viz{display:flex;flex-direction:column;gap:1.5rem}
 html.static .viz > .layer.off{opacity:1}
 html.static .camera{transform:none}
 
+.pcover{display:none}
 @media print{
   @page{size:A4;margin:14mm 12mm}
+  #story,.report,.cta{display:none!important}
+  #zooms > .zoom:first-child{break-before:auto!important}
+  .pcover{display:block;padding-top:34mm;break-after:page}
+  .pcover .eyebrow{font:700 8pt/1.2 var(--f-mono,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+  .pcover h1{font-size:38pt;line-height:1;margin:6mm 0 5mm}
+  .pcover .lede{font-size:13pt;max-width:150mm;margin:0 0 4mm}
+  .pcover .by{font-size:10pt;color:var(--ink-2);margin:0 0 14mm}
+  .pcover .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8mm 10mm;border-top:1.5px solid var(--ink);padding-top:8mm;max-width:160mm}
+  .pcover .kpi b{display:block;font:900 24pt/1 var(--f-display)}
+  .pcover .kpi > span{display:block;margin-top:2mm;font-size:9pt;color:var(--ink-2)}
+  .pcover .note{margin-top:12mm;max-width:160mm;font-size:10pt;border-left:3px solid var(--ink);padding-left:4mm}
+  .pcover .repo{margin-top:8mm;font-size:9pt;color:var(--ink-2)}
   html{background:#fff}
   body{font-size:10pt}
   .grain,.chapnav,.topbar,.cue,.bignum,.zbar,.zrow .go,#tip,.skip{display:none!important}
@@ -399,6 +412,21 @@ html.static .camera{transform:none}
  </div>
 </section>
 
+<section class="pcover" aria-label="Cover">
+ <div class="eyebrow">Spotter · Machine Learning Engineer take-home</div>
+ <h1>Freight rate <mark>forecast</mark></h1>
+ <p class="lede">Pricing 12,000 truckload loads for November–December 2025 from ten months of history, forward-validated.</p>
+ <p class="by">Miguel Gómez</p>
+ <div class="kpis">
+  <div class="kpi"><b>$<span data-k="c_mae"></span></b><span>average miss per load on October, a month the model never saw (<span data-k="c_mape"></span>)</span></div>
+  <div class="kpi"><b><span data-k="vs_base"></span>%</b><span>less error than the usual price-per-mile rule</span></div>
+  <div class="kpi"><b>$<span data-k="c_two"></span></b><span>average miss two months ahead, the same gap as December</span></div>
+  <div class="kpi"><b>$<span data-k="dec_lo"></span>–$<span data-k="dec_hi"></span></b><span>December, <span data-k="pickup"></span> → <span data-k="delivery"></span>, 360 mi Dry Van, per load</span></div>
+ </div>
+ <p class="note">Two columns looked useful and would have broken the forecast: <b>market_index</b> swings far more than prices, and <b>quote_signal</b> switches meaning by month and is silent in November–December. Both were measured and left out.</p>
+ <p class="repo">Code and run instructions: github.com/Mgomezpo/freight-rate-forecast</p>
+</section>
+
 <section class="report" id="report" aria-labelledby="report-title">
  <div class="report-head">
   <h2 id="report-title">The full report. Every number, <mark class="mk">open&nbsp;to&nbsp;audit.</mark></h2>
@@ -463,6 +491,7 @@ const K = {
   tr_miles: fInt(D.trend.miles), tr_eq: D.trend.equipment, tr_jan: fInt(D.trend.monthly[1]), tr_oct: fInt(D.trend.monthly[10]),
   dec_lo: fInt(M.december_range[0]), dec_hi: fInt(M.december_range[1]),
   q_cost: Math.round(qAug.with_quote_MAE - qAug.without_quote_MAE), mae2: Math.round(X2.two_months_ahead.MAE),
+  c_mae: f2(blend.MAE), c_mape: f1(blend.MAPE) + "%", c_two: f2(X2.two_months_ahead.MAE),
 };
 $("#ship-line").innerHTML = CH === "blend"
   ? `Three tuned tree models; the <b>blend</b> ships: ${mixTxt}. It beat every single model on both checks, by a small margin.`
