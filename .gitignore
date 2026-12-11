@@ -11,6 +11,7 @@ score.py
 # personal notes and design tooling, not part of the submission
 DEFENSE.md
 PRODUCT.md
+LOOM_SCRIPT.md
 .impeccable/
 report/fonts/fonts.css
 outputs/pytest.xml

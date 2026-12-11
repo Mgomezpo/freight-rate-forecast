@@ -1496,6 +1496,41 @@ addEventListener("keydown", e => {
 });
 let zr; addEventListener("resize", () => { clearTimeout(zr); zr = setTimeout(() => { if (openId) renderZoom(openId, ZW()); }, 150); });
 
+// ---------- presenter keys ----------
+// → ↓ PageDown = next stop, ← ↑ PageUp = previous. By default the stops are the eight chapters in order.
+// ?loom follows the recording order: the traps first, then the December chart inside the full report.
+const LOOM = new URLSearchParams(location.search).has("loom");
+const STOPS = LOOM
+  ? [{ ch: 0 }, { ch: 5 }, { ch: 4 }, { ch: 2 }, { ch: 6 }, { zoom: "results", at: "The December chart" }, { ch: 7 }]
+  : chs.map((_, i) => ({ ch: i }));
+let stop = 0;
+function toChapter(n) { scrollTo({ top: track.getBoundingClientRect().top + scrollY + (n + .95) * (track.offsetHeight - innerHeight) / N, behavior: "auto" }); }
+// waits for a condition (panel closed, section rendered) instead of guessing how long a transition takes
+function when(ok, then, tries = 60) { if (ok()) then(); else if (tries > 0) setTimeout(() => when(ok, then, tries - 1), 50); }
+function showStop(s) {
+  if (s.ch !== undefined) {
+    if (openId) { closeZoom(); try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {} when(() => !openId, () => setTimeout(() => toChapter(s.ch), 30)); }
+    else toChapter(s.ch);
+    return;
+  }
+  const btn = $(`.zrow[data-z="${s.zoom}"]`); if (!btn) return;
+  openZoom(s.zoom, btn);
+  const find = () => $$("#z-" + s.zoom + " h3").find(n => n.textContent === s.at && n.offsetParent);
+  when(() => openId === s.zoom && find(), () => setTimeout(() => find().scrollIntoView({ block: "start" }), REDUCE ? 0 : 300));
+}
+addEventListener("keydown", e => {
+  if (STATIC || e.altKey || e.ctrlKey || e.metaKey) return;
+  const dir = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
+  if (!dir) return;
+  if (openId && !LOOM) return;                       // inside a report panel the arrows scroll it, as before
+  // if the viewer moved by mouse or the chapter bar, continue from where the page actually is
+  if (!openId && STOPS[stop]?.ch !== cur) { const k = STOPS.findIndex(s => s.ch === cur); if (k >= 0) stop = k; }
+  const next = Math.min(STOPS.length - 1, Math.max(0, stop + dir));
+  e.preventDefault();
+  if (next === stop) return;
+  stop = next; showStop(STOPS[stop]);
+});
+
 // ---------- boot ----------
 buildStory();
 $$(".mk").forEach(n => io.observe(n));
