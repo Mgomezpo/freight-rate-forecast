@@ -127,13 +127,13 @@ score.py                           # repo root
 
 ```bash
 python -m src.train                # about 20 seconds on a laptop
-python score.py --predictions validation_predictions.csv --december-predictions december_chart_predictions.csv
+python score.py --predictions validation_predictions.csv --december-predictions data/december_chart_inputs.csv
 python -m pytest -q                # 13 tests
 ```
 
 | Command | What it produces |
 |---|---|
-| `python -m src.train` | October scores in `outputs/metrics.json`, the final models in `models/`, `validation_predictions.csv` and `december_chart_predictions.csv` |
+| `python -m src.train` | October scores in `outputs/metrics.json`, the final models in `models/`, `validation_predictions.csv`, and the December predictions: it fills `predicted_rate` in `data/december_chart_inputs.csv` (step 4 of the assessment) and keeps a copy in `december_chart_predictions.csv` |
 | `score.py` | Validates both files and draws `scorer_results/candidate_december.png` |
 | `pytest` | Checks the data contract, forward-only folds, no leakage, and the output format |
 
@@ -157,7 +157,7 @@ The run is deterministic: a fresh clone reproduces the committed predictions exa
 README.md                       this file
 requirements.txt                pinned dependencies
 validation_predictions.csv      submission: 12,000 predictions
-december_chart_predictions.csv  December rows with their predictions
+december_chart_predictions.csv  copy of the filled data/december_chart_inputs.csv (data/ is not redistributed)
 scorer_results/                 chart produced by the provided score.py
 
 src/

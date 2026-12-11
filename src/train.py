@@ -216,6 +216,10 @@ def main():
     dec_raw = pd.read_csv(data.DATA / "december_chart_inputs.csv")
     dec_raw["predicted_rate"] = np.round(dec_pred, 2)
     dec_raw.to_csv(data.ROOT / "december_chart_predictions.csv", index=False)
+    # the brief's step 4: fill predicted_rate in data/december_chart_inputs.csv itself, so the
+    # scorer command from the assessment readme runs as written (data/ is not redistributed,
+    # so december_chart_predictions.csv is the copy kept in the repo)
+    dec_raw.to_csv(data.DATA / "december_chart_inputs.csv", index=False)
     dec_raw.assign(p10=np.round(dec_lo, 2), p90=np.round(dec_hi, 2), mi_day=dec.mi_day.round(4).values,
                    **{f"pred_{n}": np.round(final_dec[n], 2) for n in NAMES}).to_csv(OUT / "december_detail.csv", index=False)
 
@@ -223,7 +227,7 @@ def main():
     report["validation_prediction_summary"] = sub.predicted_rate.describe().round(2).to_dict()
     report["december_range"] = [round(float(dec_pred.min()), 2), round(float(dec_pred.max()), 2)]
     (OUT / "metrics.json").write_text(json.dumps(report, indent=2))
-    print("wrote validation_predictions.csv, december_chart_predictions.csv, outputs/metrics.json")
+    print("wrote validation_predictions.csv, december_chart_predictions.csv, data/december_chart_inputs.csv (filled), outputs/metrics.json")
 
 
 if __name__ == "__main__":
