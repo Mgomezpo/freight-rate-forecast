@@ -238,21 +238,37 @@ html.static .viz{display:flex;flex-direction:column;gap:1.5rem}
 html.static .viz > .layer.off{opacity:1}
 html.static .camera{transform:none}
 
-.pcover{display:none}
+.pcover,.ptoc{display:none}
 @media print{
   @page{size:A4;margin:14mm 12mm}
   #story,.report,.cta{display:none!important}
   #zooms > .zoom:first-child{break-before:auto!important}
-  .pcover{display:block;padding-top:34mm;break-after:page}
-  .pcover .eyebrow{font:700 8pt/1.2 var(--f-mono,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
-  .pcover h1{font-size:38pt;line-height:1;margin:6mm 0 5mm}
-  .pcover .lede{font-size:13pt;max-width:150mm;margin:0 0 4mm}
-  .pcover .by{font-size:10pt;color:var(--ink-2);margin:0 0 14mm}
-  .pcover .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8mm 10mm;border-top:1.5px solid var(--ink);padding-top:8mm;max-width:160mm}
-  .pcover .kpi b{display:block;font:900 24pt/1 var(--f-display)}
-  .pcover .kpi > span{display:block;margin-top:2mm;font-size:9pt;color:var(--ink-2)}
-  .pcover .note{margin-top:12mm;max-width:160mm;font-size:10pt;border-left:3px solid var(--ink);padding-left:4mm}
-  .pcover .repo{margin-top:8mm;font-size:9pt;color:var(--ink-2)}
+  .pcover{display:block;break-after:page;font-size:9pt;line-height:1.38}
+  .pcover .eyebrow{font:700 7pt/1.2 var(--f-mono,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+  .pcover h1{font-size:30pt;line-height:1;margin:3mm 0 2.5mm}
+  .pcover .lede{font-size:11pt;margin:0 0 3mm;max-width:170mm}
+  .op-head{border-bottom:1.5px solid var(--ink);padding-bottom:1mm;margin-bottom:4mm}
+  .op-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 8mm}
+  .pcover h4{font:900 10.5pt/1.1 var(--f-display);margin:4mm 0 1.2mm}
+  .op-col > h4:first-child{margin-top:0}
+  .pcover p{margin:0}
+  .pcover ul{margin:0;padding-left:4mm}.pcover li{margin:0 0 1.2mm}
+  .op-t{width:100%;border-collapse:collapse;font-size:8.5pt!important}
+  .op-t th,.op-t td{padding:1.3mm 1.5mm!important;border-bottom:1px solid var(--rule);text-align:right}
+  .op-t th:first-child,.op-t td:first-child{text-align:left}
+  .op-t thead th{font-size:7pt!important;text-transform:uppercase;letter-spacing:.06em;border-bottom:1.5px solid var(--ink)}
+  .op-fig{margin:5mm 0 0;border-top:1.5px solid var(--ink);padding-top:3mm;text-align:center}
+  .op-fig img{max-width:100%;max-height:95mm}
+  .op-fig figcaption{font-size:7.5pt;color:var(--ink-2);margin-top:1mm}
+  .op-small{font-size:7.5pt;color:var(--ink-2);margin-top:1.5mm!important}
+  .ptoc{display:block;break-after:page;padding-top:0}
+  .ptoc h2{font-size:24pt;margin:0 0 3mm}
+  .ptoc ol{list-style:none;margin:0;padding:0}
+  .ptoc li.l1{display:flex;align-items:baseline;gap:3mm;font:900 12pt/1.15 var(--f-display);margin:4mm 0 1.5mm;border-bottom:1.5px solid var(--ink);padding-bottom:1mm}
+  .ptoc li.l2{display:flex;align-items:baseline;gap:2mm;font-size:9pt;line-height:1.25;margin:0 0 .9mm 9mm}
+  .ptoc .num{font:700 9pt var(--f-mono,monospace);color:var(--ink-2);width:6mm}
+  .ptoc .dots{flex:1;border-bottom:1px dotted var(--rule);transform:translateY(-1mm)}
+  .ptoc a{color:inherit;text-decoration:none}
   html{background:#fff}
   body{font-size:10pt}
   .grain,.chapnav,.topbar,.cue,.bignum,.zbar,.zrow .go,#tip,.skip{display:none!important}
@@ -412,19 +428,56 @@ html.static .camera{transform:none}
  </div>
 </section>
 
-<section class="pcover" aria-label="Cover">
- <div class="eyebrow">Spotter · Machine Learning Engineer take-home</div>
- <h1>Freight rate <mark>forecast</mark></h1>
- <p class="lede">Pricing 12,000 truckload loads for November–December 2025 from ten months of history, forward-validated.</p>
- <p class="by">Miguel Gómez</p>
- <div class="kpis">
-  <div class="kpi"><b>$<span data-k="c_mae"></span></b><span>average miss per load on October, a month the model never saw (<span data-k="c_mape"></span>)</span></div>
-  <div class="kpi"><b><span data-k="vs_base"></span>%</b><span>less error than the usual price-per-mile rule</span></div>
-  <div class="kpi"><b>$<span data-k="c_two"></span></b><span>average miss two months ahead, the same gap as December</span></div>
-  <div class="kpi"><b>$<span data-k="dec_lo"></span>–$<span data-k="dec_hi"></span></b><span>December, <span data-k="pickup"></span> → <span data-k="delivery"></span>, 360 mi Dry Van, per load</span></div>
+<section class="pcover" aria-label="One-page summary">
+ <header class="op-head">
+  <div class="eyebrow">Spotter · Machine Learning Engineer take-home · Miguel Gómez</div>
+  <h1>Freight rate <mark>forecast</mark></h1>
+  <p class="lede">Predicting what 12,000 truckload loads will cost in November–December 2025, from <span data-k="op_ntrain"></span> priced loads of January–October.</p>
+ </header>
+ <div class="op-grid">
+  <div class="op-col">
+   <h4>The question</h4>
+   <p>Each load has a posted rate: what the shipper pays. Given its lane, distance, equipment, weight and date, what will a November–December load cost? Plus one fixed lane, <span data-k="pickup"></span> → <span data-k="delivery"></span> (Dry Van, 360 mi), priced for every day of December.</p>
+   <h4>The answer</h4>
+   <p>A blend of gradient-boosted tree models (<span data-k="op_mix"></span>) that predicts the log of the price per mile. Recent loads weigh more: a load counts half as much for every 30 days of age.</p>
+   <h4>How it was checked</h4>
+   <p>Always forward in time, never a random split. Tuning used three expanding windows (train through May, June or July, score the next two months). October was sealed and scored once at the end. A second check trained through August and scored October, the same two-month gap as December.</p>
+   <h4>What the data hid</h4>
+   <ul>
+    <li><b><span data-k="bad_n"></span> corrupted rates</b> (<span data-k="bad_pct"></span>) at 0.2–0.45× or 2.5–4.5× their segment's norm: dropped from training, kept in every score.</li>
+    <li><b><span data-k="new_city_pct"></span>% of loads</b> to forecast touch a city never seen in training, so geography enters as coordinates, not names.</li>
+    <li><b>market_index</b> swings ±20% a month while prices move ~5%. With it, forward error nearly doubles. Left out.</li>
+    <li><b>quote_signal</b> flips meaning by month and is silent every day of November–December. With it, the model breaks the first time a new state appears. Left out.</li>
+   </ul>
+  </div>
+  <div class="op-col">
+   <h4>Results on October (never seen while building)</h4>
+   <table class="op-t">
+    <thead><tr><th></th><th>Model</th><th>Simple rule*</th></tr></thead>
+    <tbody>
+     <tr><td>Average miss per load</td><td><b>$<span data-k="c_mae"></span></b></td><td>$<span data-k="op_bmae"></span></td></tr>
+     <tr><td>Average miss, %</td><td><b><span data-k="c_mape"></span></b></td><td><span data-k="op_bmape"></span></td></tr>
+     <tr><td>R² on log price per mile</td><td><b><span data-k="op_r2"></span></b></td><td><span data-k="op_br2"></span></td></tr>
+     <tr><td>Bias</td><td><span data-k="op_bias"></span></td><td></td></tr>
+     <tr><td>Inside the P10–P90 range</td><td><span data-k="op_cov"></span></td><td></td></tr>
+     <tr><td>Two months ahead</td><td>$<span data-k="c_two"></span></td><td></td></tr>
+    </tbody>
+   </table>
+   <p class="op-small">* Median price per mile for the same equipment and distance band, times the distance. 95% interval for the model's miss: $<span data-k="op_ci"></span>, resampling whole days. <span data-k="vs_base"></span>% less error than the rule.</p>
+   <h4>December, the fixed lane</h4>
+   <p><b>$<span data-k="dec_lo"></span>–$<span data-k="dec_hi"></span> a load</b>, about 2% below October's real level. Day to day it moves about 2% with the weekday (Sundays cheapest), the same cycle real prices show.</p>
+   <h4>What to watch in production</h4>
+   <p>No input carries the market level of November–December, so the model carries the recent level forward. A market-wide move would show up as bias: monthly bias is the alarm. Thanksgiving and Christmas have no examples in training.</p>
+   <h4>Deliverables</h4>
+   <p>Code, tests and run steps: github.com/Mgomezpo/freight-rate-forecast. Predictions: validation_predictions.csv (12,000 rows), validated by the provided score.py.</p>
+  </div>
  </div>
- <p class="note">Two columns looked useful and would have broken the forecast: <b>market_index</b> swings far more than prices, and <b>quote_signal</b> switches meaning by month and is silent in November–December. Both were measured and left out.</p>
- <p class="repo">Code and run instructions: github.com/Mgomezpo/freight-rate-forecast</p>
+ <figure class="op-fig"><img id="op-png" alt="December chart produced by the provided score.py"><figcaption>December, Lexington → Fort Wayne: chart produced by the provided score.py from december_chart_predictions.csv.</figcaption></figure>
+</section>
+
+<section class="ptoc" aria-label="Contents">
+ <h2>Contents</h2>
+ <ol id="ptoc"></ol>
 </section>
 
 <section class="report" id="report" aria-labelledby="report-title">
@@ -492,10 +545,15 @@ const K = {
   dec_lo: fInt(M.december_range[0]), dec_hi: fInt(M.december_range[1]),
   q_cost: Math.round(qAug.with_quote_MAE - qAug.without_quote_MAE), mae2: Math.round(X2.two_months_ahead.MAE),
   c_mae: f2(blend.MAE), c_mape: f1(blend.MAPE) + "%", c_two: f2(X2.two_months_ahead.MAE),
+  op_ntrain: fInt(D.n_train), op_mix: mixTxt, op_bmae: f2(base.MAE), op_bmape: f1(base.MAPE) + "%",
+  op_r2: X2.R2_log_rpm[CH].toFixed(3), op_br2: X2.R2_log_rpm.baseline.toFixed(3),
+  op_bias: (X2.bias_pct > 0 ? "+" : "−") + Math.abs(X2.bias_pct).toFixed(2) + "%", op_cov: f1(M.holdout_p10_p90_coverage * 100) + "% (target 80%)",
+  op_ci: X2.bootstrap.MAE_ci95.map(f2).join("–$"),
 };
 $("#ship-line").innerHTML = CH === "blend"
   ? `Three tuned tree models; the <b>blend</b> ships: ${mixTxt}. It beat every single model on both checks, by a small margin.`
   : `<b>${NAMES[CH]}</b>, chosen over a blend and two challengers. The blend didn't beat it, so the simpler model ships.`;
+if (D.png) $("#op-png").src = "data:image/png;base64," + D.png; else $(".op-fig")?.remove();
 $$("[data-k]").forEach(n => { n.textContent = K[n.dataset.k] ?? ""; });
 $$("[data-count]").forEach(n => { n.textContent = FMT[n.dataset.fmt](F[n.dataset.count]); });
 
@@ -1260,7 +1318,7 @@ section("train", "Training", "Three gradient-boosted models, forward-in-time fol
   });
 
 // ---- 4. results
-section("results", "Results", `${NAMES[CH]} ships, chosen over a blend and two challengers: clean MAE ${fUsd(blend.MAE, 2)} on the sealed October, ${K.vs_base}% below baseline. Holdout table, predicted vs actual, error by segment, and the December chart.`,
+section("results", "Results", `${CH === "blend" ? "The blend (" + mixTxt + ") ships, chosen over three single models" : NAMES[CH] + " ships, chosen over a blend and two challengers"}: clean MAE ${fUsd(blend.MAE, 2)} on the sealed October, ${K.vs_base}% below baseline. Holdout table, predicted vs actual, error by segment, and the December chart.`,
   w => { const r = svgRoot(w, 110, "Predicted versus actual"); const pts = D.scatter.filter(p => !p.b); const mx = Math.max(...pts.map(p => p.a)); const X = lin(0, mx, 6, w - 6), Y = lin(0, mx, 104, 6); s("line", { x1: X(0), y1: Y(0), x2: X(mx), y2: Y(mx), stroke: C.ink, "stroke-width": 1, "stroke-dasharray": "3 3" }, r); pts.slice(0, 500).forEach(p => s("circle", { cx: X(p.a), cy: Y(p.p), r: 1.8, fill: C.lgb, opacity: .6 }, r)); return r; },
   (root, w) => {
     const keys = ["baseline", "lgb", "xgb", "cat", "blend"];
@@ -1448,6 +1506,24 @@ else {
   if (Q.has("still")) document.documentElement.classList.add("still");
   if (Q.has("ch")) { const n = Math.min(N - 1, Math.max(0, +Q.get("ch") || 0)); scrollTo(0, track.offsetTop + (n + .95) * (track.offsetHeight - innerHeight) / N); }
   onScroll(); const h = location.hash.slice(1); if (SECTIONS.some(x => x.id === h)) { history.replaceState({ z: h }, "", "#" + h); openZoom(h, $(`.zrow[data-z="${h}"]`), true); } }
+function buildToc() {
+  const pg = (new URLSearchParams(location.search).get("pg") || "").split(",").filter(Boolean);
+  const ol = $("#ptoc"); if (!ol) return; ol.replaceChildren(); let i = 0, n = 0;
+  $$(".zoom").forEach(z => {
+    const h = $(".zhead h2", z); n++;
+    const row = (cls, num, text, id) => {
+      const li = el("li", { class: cls }), a = el("a", { href: "#" + id });
+      a.textContent = text;
+      if (num) li.append(el("span", { class: "num", text: num }));
+      li.append(a, el("span", { class: "dots" }), el("span", { class: "pg", text: pg[i++] || "" }));
+      ol.append(li);
+    };
+    row("l1", String(n).padStart(2, "0"), h.textContent, h.id);
+    $$(".zsec > h3", z).forEach((h3, j) => { if (!h3.id) h3.id = h.id + "-" + j; row("l2", "", h3.textContent, h3.id); });
+  });
+}
+if (PRINT) buildToc();
+addEventListener("beforeprint", buildToc);
 matchMedia("print").addEventListener?.("change", e => { if (e.matches) { setStatic(true); renderAllZooms(900); } });
 window.__report = { setStatic, renderAllZooms };
 })();
