@@ -126,7 +126,7 @@ score.py                           # repo root
 **3. Train, predict and score**
 
 ```bash
-python -m src.train                # a few minutes
+python -m src.train                # about 20 seconds on a laptop
 python score.py --predictions validation_predictions.csv --december-predictions december_chart_predictions.csv
 python -m pytest -q                # 13 tests
 ```
